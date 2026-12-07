@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123c2b">
+<title>ContaJunta Pro</title>
+<style>
+:root{--green:#123c2b;--green2:#1d6548;--bg:#f3f6f4;--card:#fff;--ink:#17251e;--muted:#718078;--line:#e5ece7;--red:#c44949;--blue:#3d70b2;--amber:#d9822b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,-apple-system,Segoe UI,sans-serif;padding-bottom:84px}
+header{background:linear-gradient(135deg,var(--green),#216447);color:#fff;padding:18px 16px 26px;border-radius:0 0 24px 24px}
+.top{display:flex;align-items:center;gap:10px}
+.logo{width:38px;height:38px;border-radius:12px;background:#ffffff20;display:grid;place-items:center;font-size:19px;flex-shrink:0}
+h1{font-size:19px;margin:0}header small{opacity:.85;font-size:12px;display:block}
+.month-nav{margin-left:auto;display:flex;align-items:center;gap:4px;background:#ffffff22;border:1px solid #ffffff44;border-radius:20px;padding:3px 6px}
+.month-nav button{background:none;border:0;color:#fff;font-size:16px;font-weight:700;padding:4px 7px;cursor:pointer}
+.month-nav select{background:transparent;color:#fff;border:0;font-size:12px;font-weight:700;outline:none;text-align:center}
+.month-nav select option{color:var(--ink);background:#fff}
+main{max-width:760px;margin:-12px auto 20px;padding:0 14px}
+.balance{background:#fff;color:var(--ink);border-radius:18px;padding:18px;margin-bottom:14px;box-shadow:0 7px 24px #123c2b12}
+.label{color:var(--muted);font-size:12px}
+.amount{font-size:30px;font-weight:750;letter-spacing:-1px;margin:3px 0 14px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--bg);border-radius:12px;padding:11px}
+.stat b{display:block;font-size:16px;margin-top:3px}
+.green{color:var(--green2)}.red{color:var(--red)}.blue{color:var(--blue)}
+.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:14px 0}
+.action{border:0;background:#fff;border-radius:14px;padding:12px 6px;color:var(--ink);font-weight:650;font-size:13px;box-shadow:0 3px 12px #102b1c0a;cursor:pointer}
+.action span{display:block;font-size:20px;margin-bottom:4px}
+.section{display:flex;justify-content:space-between;align-items:center;margin:18px 2px 10px}
+.section h2{font-size:16px;margin:0}.section small{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:9px}
+.row{display:flex;align-items:center;gap:10px}.grow{flex:1;min-width:0}
+.title{font-weight:650;font-size:15px}.sub{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.4}
+.value{font-weight:750;white-space:nowrap;font-size:15px}
+.pill{font-size:11px;padding:3px 8px;border-radius:12px;background:#edf4ef;color:var(--green2);font-weight:600;display:inline-block}
+.pill.warn{background:#fdf3e7;color:var(--amber)}
+.pill.paid{background:#e6f4ea;color:var(--green2)}
+.pill.personal{background:#eef3fb;color:var(--blue)}
+.empty{text-align:center;color:var(--muted);padding:24px 12px;font-size:14px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:10;box-shadow:0 -2px 10px #00000008}
+nav button{background:none;border:0;color:var(--muted);font-size:11px;flex:1;padding:4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button strong{font-size:20px;font-weight:500}
+nav button.active{color:var(--green2);font-weight:700}
+.tab-view{display:none}.tab-view.active{display:block}
+.overlay{display:none;position:fixed;inset:0;background:#0007;z-index:20;align-items:flex-end;justify-content:center}
+.overlay.show{display:flex}
+.sheet{background:#fff;border-radius:22px 22px 0 0;width:min(100%,600px);padding:20px 18px calc(22px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.sheet h2{margin:0 0 14px;font-size:18px}
+.field{margin:10px 0}.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600}
+input,select{width:100%;padding:11px;border:1px solid #dce5df;border-radius:11px;background:#fff;font:inherit;color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{width:100%;padding:13px;border:0;border-radius:12px;background:var(--green2);color:#fff;font-weight:700;font-size:15px;margin-top:8px;cursor:pointer}
+.btn.secondary{background:#edf2ee;color:var(--green)}
+.btn.danger{background:#fdecea;color:var(--red)}
+.close{float:right;border:0;background:#f0f3f1;border-radius:50%;width:32px;height:32px;font-size:18px;cursor:pointer}
+.item-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.tiny{border:0;background:#edf2ee;border-radius:8px;padding:6px 10px;color:var(--green);font-size:12px;font-weight:600;cursor:pointer}
+.tiny.del{background:#fdecea;color:var(--red)}
+.chartbar{height:10px;background:#edf1ee;border-radius:10px;overflow:hidden;display:flex;margin:10px 0}
+.chartbar i{display:block;background:var(--green2)}.chartbar em{display:block;background:#e1a34b}
+.cat-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.cat-row:last-child{border-bottom:0}
+.billing-preview{background:#eef3fb;border:1px solid #d0dff5;color:#1e3a5f;padding:10px 12px;border-radius:10px;font-size:12.5px;margin:8px 0;line-height:1.4}
+.scope-box{background:#f8faf9;border:1px solid #dce5df;border-radius:11px;padding:10px;margin:10px 0}
+.scope-box label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink);margin:6px 0;cursor:pointer;font-weight:500}
+.scope-box input[type="radio"]{width:auto;margin:0}
+.batch-bar{background:#123c2b;color:#fff;padding:12px 14px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;box-shadow:0 4px 12px #123c2b20}
+.batch-bar button{background:#fff;color:var(--green);border:0;padding:8px 14px;border-radius:10px;font-weight:700;cursor:pointer}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="top">
+    <div class="logo">↗</div>
+    <div><h1>ContaJunta</h1><small>Faturas & Parcelas</small></div>
+    <div class="month-nav">
+      <button type="button" onclick="stepMonth(-1)" title="Mês anterior">‹</button>
+      <select id="filterMonth" onchange="changeMonth()"></select>
+      <button type="button" onclick="stepMonth(1)" title="Próximo mês">›</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ABA 1: INÍCIO -->
+  <div id="tab-inicio" class="tab-view active">
+    <div class="balance">
+      <div class="label" id="balanceMonthLabel">Saldo previsto</div>
+      <div class="amount" id="balance">R$ 0,00</div>
+      <div class="stats">
+        <div class="stat"><span class="label">Entradas</span><b class="green" id="income">R$ 0,00</b></div>
+        <div class="stat"><span class="label">Saídas / Faturas do mês</span><b class="red" id="expense">R$ 0,00</b></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="action" onclick="openForm('despesa')"><span>＋</span>Despesa</button>
+      <button class="action" onclick="openForm('receita')"><span>↙</span>Receita</button>
+      <button class="action" onclick="openForm('conta')"><span>▣</span>Conta a pagar</button>
+    </div>
+
+    <!-- RESUMO COMPARTILHADO -->
+    <div class="section"><h2>Resumo Compartilhado</h2><small>Divisão 50/50 (Apenas despesas compartilhadas)</small></div>
+    <div class="card">
+      <div class="row"><div class="grow"><div class="label">Total compartilhado a pagar no mês</div><div class="title" id="sharedTotal">R$ 0,00</div></div><span class="pill">Metade para cada</span></div>
+      <div class="chartbar"><i id="sharebar" style="width:50%"></i><em style="width:50%"></em></div>
+      <div class="row" style="justify-content:space-between"><span class="sub">Sua parte: <b id="myShare">R$ 0,00</b></span><span class="sub">Outra pessoa: <b id="theirShare">R$ 0,00</b></span></div>
+    </div>
+
+    <!-- RESUMO 100% PESSOAL -->
+    <div class="section"><h2>Suas Contas 100% Pessoais</h2><small>Não entram na divisão</small></div>
+    <div class="card" style="background:#eef3fb;border-color:#d0dff5">
+      <div class="row">
+        <div class="grow">
+          <div class="label">Total de contas e despesas só suas no mês</div>
+          <div class="title" id="personalTotal" style="color:#1e3a5f">R$ 0,00</div>
+        </div>
+        <span class="pill personal">100% Seu</span>
+      </div>
+    </div>
+
+    <div class="section"><h2>Lançamentos deste mês</h2><small id="homeCount">0 registros</small></div>
+    <div id="homeTransactions"></div>
+  </div>
+
+  <!-- ABA 2: MOVIMENTOS -->
+  <div id="tab-movimentos" class="tab-view">
+    <div class="section" style="margin-top:6px"><h2>Todos os Movimentos do Mês</h2><small id="movCount">0 itens</small></div>
+    <div class="field">
+      <select id="filterCat" onchange="render()">
+        <option value="TODAS">Todas as categorias</option>
+      </select>
+    </div>
+    <div id="allTransactions"></div>
+  </div>
+
+  <!-- ABA 3: CONTAS & CARTÕES / PAGAMENTO EM MASSA -->
+  <div id="tab-contas" class="tab-view">
+    <div class="section" style="margin-top:6px"><h2>Pagar Contas do Mês (Seleção em Lote)</h2><small>Selecione e pague várias de uma vez</small></div>
+    <div id="batchActionBox" style="display:none" class="batch-bar">
+      <div><b id="selectedCountText">0 selecionadas</b> (<span id="selectedSumText">R$ 0,00</span>)</div>
+      <button onclick="markSelectedPaid()">Marcar como Pagas ✓</button>
+    </div>
+    <div id="batchBillsList"></div>
+
+    <div class="section" style="margin-top:22px"><h2>Meus Cartões (Fechamento e Vencimento)</h2></div>
+    <div class="sub" style="margin-bottom:10px">Ao editar o fechamento ou vencimento de um cartão, todas as compras e parcelas daquele cartão são recalculadas automaticamente!</div>
+    <div id="cardsList"></div>
+    <button class="btn secondary" style="margin-bottom:18px" onclick="openCardModal()">+ Adicionar Novo Cartão</button>
+  </div>
+
+  <!-- ABA 4: RESUMO & BACKUP -->
+  <div id="tab-resumo" class="tab-view">
+    <div class="section" style="margin-top:6px"><h2>Gastos por Categoria (Mês)</h2></div>
+    <div class="card" id="categorySummary"></div>
+
+    <div class="section"><h2>Faturas / Gastos por Pagamento</h2></div>
+    <div class="card" id="paymentSummary"></div>
+
+    <div class="section"><h2>Categorias Personalizadas</h2></div>
+    <div class="card">
+      <div class="sub" style="margin-bottom:8px">Adicione novos tipos de despesa:</div>
+      <div class="row">
+        <input id="newCatInput" placeholder="Ex.: Pets, Assinaturas, Obra...">
+        <button class="btn" style="width:auto;margin:0;padding:11px 16px" onclick="addCategory()">Add</button>
+      </div>
+      <div id="customCatList" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px"></div>
+    </div>
+
+    <div class="section"><h2>Backup e Migração</h2></div>
+    <div class="card">
+      <div class="title">Importar ou Exportar Dados</div>
+      <div class="sub">Exporte seus dados ou importe um backup (.json).</div>
+      <button class="btn" type="button" onclick="exportBackup()">Exportar backup (.json)</button>
+      <button class="btn secondary" type="button" onclick="document.getElementById('backupFile').click()">Importar backup (.json)</button>
+      <input id="backupFile" type="file" accept="application/json,.json" style="display:none" onchange="importBackup(event)">
+    </div>
+  </div>
+</main>
+
+<nav>
+  <button class="active" onclick="showTab('inicio',this)"><strong>⌂</strong>Início</button>
+  <button onclick="showTab('movimentos',this)"><strong>⇄</strong>Movimentos</button>
+  <button onclick="showTab('contas',this)"><strong>▣</strong>Pagar/Cartões</button>
+  <button onclick="showTab('resumo',this)"><strong>◔</strong>Resumo/Backup</button>
+</nav>
+
+<!-- MODAL DE LANÇAMENTO -->
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeForm()">
+  <div class="sheet">
+    <button class="close" onclick="closeForm()">×</button>
+    <h2 id="formTitle">Novo lançamento</h2>
+    <form id="entryForm">
+      <input type="hidden" id="editId">
+      <input type="hidden" id="editGroupId">
+      <div class="field"><label>Descrição</label><input id="desc" required placeholder="Ex.: Medicamento, Mercado..."></div>
+      <div class="two">
+        <div class="field"><label id="valLabel">Valor total (R$)</label><input id="value" required type="number" min="0.01" step="0.01" placeholder="0,00"></div>
+        <div class="field"><label id="dateLabel">Data da compra</label><input id="date" type="date" required onchange="updateBillingPreview()"></div>
+      </div>
+      <div class="two">
+        <div class="field"><label>Tipo</label>
+          <select id="kind" onchange="updateBillingPreview()">
+            <option value="despesa">Despesa</option>
+            <option value="receita">Receita</option>
+            <option value="conta">Conta a pagar</option>
+          </select>
+        </div>
+        <div class="field"><label>Categoria</label><select id="category"></select></div>
+      </div>
+      <div class="two">
+        <div class="field"><label>Cartão / Pagamento</label><select id="payment" onchange="updateBillingPreview()"></select></div>
+        <div class="field" id="instField"><label>Nº de Parcelas</label><input id="installments" type="number" min="1" max="60" value="1" oninput="updateBillingPreview()"></div>
+      </div>
+      <div id="billingPreview" class="billing-preview" style="display:none"></div>
+      <div class="field"><label>Como dividir?</label>
+        <select id="shared">
+          <option value="nao">Compra própria (100% sua)</option>
+          <option value="sim">Compartilhada (50% para cada)</option>
+        </select>
+      </div>
+      <div class="field"><label>Quem lançou?</label><select id="owner"><option>Eu</option><option>Outra pessoa</option></select></div>
+
+      <div id="editScopeBox" class="scope-box" style="display:none">
+        <div style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:4px">Este lançamento tem várias parcelas. Aplicar alteração em:</div>
+        <label><input type="radio" name="editScope" value="all" checked> <b>Todas as parcelas</b> desta compra</label>
+        <label><input type="radio" name="editScope" value="single"> Apenas esta parcela individual</label>
+      </div>
+
+      <button class="btn" type="submit">Salvar lançamento</button>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL DE CARTÕES -->
+<div class="overlay" id="cardOverlay" onclick="if(event.target===this)closeCardModal()">
+  <div class="sheet">
+    <button class="close" onclick="closeCardModal()">×</button>
+    <h2>Editar / Adicionar Cartão</h2>
+    <form id="cardForm">
+      <input type="hidden" id="cardIndex" value="-1">
+      <div class="field"><label>Nome do Cartão</label><input id="cardName" required placeholder="Ex.: Cartão compartilhado Mercado pago"></div>
+      <div class="two">
+        <div class="field"><label>Dia do Fechamento</label><input id="cardClose" type="number" min="1" max="31" required placeholder="Ex.: 28"></div>
+        <div class="field"><label>Dia do Vencimento</label><input id="cardDue" type="number" min="1" max="31" required placeholder="Ex.: 4"></div>
+      </div>
+      <button class="btn" type="submit">Salvar Cartão</button>
+    </form>
+  </div>
+</div>
+
+<script>
+const KEY_DATA = 'contajunta_pro_v7';
+const KEY_CARDS = 'contajunta_cards_v7';
+const KEY_CATS = 'contajunta_cats_v7';
+
+const defaultCards = [
+  { name: 'Cartão compartilhado', close: 3, due: 10 },
+  { name: 'Meu cartão', close: 8, due: 15 },
+  { name: 'Cartão da outra pessoa', close: 15, due: 22 }
+];
+const defaultCats = ['Casa', 'Mercado', 'Transporte', 'Saúde', 'Educação', 'Lazer', 'Salário', 'Outros'];
+
+let data = JSON.parse(localStorage.getItem(KEY_DATA) || localStorage.getItem('contajunta_pro_v6') || localStorage.getItem('contajunta_pro_v5') || '[]');
+let cards = JSON.parse(localStorage.getItem(KEY_CARDS) || localStorage.getItem('contajunta_cards_v6') || localStorage.getItem('contajunta_cards_v5') || JSON.stringify(defaultCards));
+let categories = JSON.parse(localStorage.getItem(KEY_CATS) || localStorage.getItem('contajunta_cats_v6') || localStorage.getItem('contajunta_cats_v5') || JSON.stringify(defaultCats));
+
+function syncMissingCardsFromData() {
+  const nonCards = ['Pix', 'Dinheiro', 'Boleto', 'Outro', ''];
+  let added = false;
+  data.forEach(item => {
+    const p = (item.payment || '').trim();
+    if (p && !nonCards.includes(p) && !cards.some(c => c.name.toLowerCase() === p.toLowerCase())) {
+      cards.push({ name: p, close: 1, due: 10 });
+      added = true;
+    }
+  });
+  if (added) localStorage.setItem(KEY_CARDS, JSON.stringify(cards));
+}
+syncMissingCardsFromData();
+
+let selectedMonth = new Date().toISOString().slice(0, 7);
+
+const money = n => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const el = id => document.getElementById(id);
+const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtDate = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('pt-BR') : '';
+
+function save() {
+  localStorage.setItem(KEY_DATA, JSON.stringify(data));
+  localStorage.setItem(KEY_CARDS, JSON.stringify(cards));
+  localStorage.setItem(KEY_CATS, JSON.stringify(categories));
+  render();
+}
+
+function showTab(tabName, btn) {
+  document.querySelectorAll('.tab-view').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  el('tab-' + tabName).classList.add('active');
+  if (btn) btn.classList.add('active');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function findCardByName(name) {
+  if (!name) return null;
+  const clean = name.trim().toLowerCase();
+  return cards.find(c => c.name.trim().toLowerCase() === clean) || null;
+}
+
+function computeFirstBillingDate(purchaseDateStr, paymentName, kind) {
+  const card = findCardByName(paymentName);
+  let [year, month, day] = purchaseDateStr.split('-').map(Number);
+
+  if (!card || kind !== 'despesa') {
+    return { billingDate: purchaseDateStr, isCard: false };
+  }
+
+  let monthOffset = card.due < card.close ? 1 : 0;
+  if (day >= card.close) {
+    monthOffset += 1;
+  }
+
+  let targetMonth = (month - 1) + monthOffset;
+  let targetYear = year + Math.floor(targetMonth / 12);
+  targetMonth = (targetMonth % 12) + 1;
+
+  const maxDays = new Date(targetYear, targetMonth, 0).getDate();
+  const dueDay = Math.min(card.due, maxDays);
+
+  const billingDate = `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(dueDay).padStart(2, '0')}`;
+  return { billingDate, isCard: true, card };
+}
+
+function addMonthsToDate(baseBillingDate, monthsToAdd) {
+  let [year, month, day] = baseBillingDate.split('-').map(Number);
+  let tMonth = (month - 1) + monthsToAdd;
+  let tYear = year + Math.floor(tMonth / 12);
+  tMonth = (tMonth % 12) + 1;
+  const maxDays = new Date(tYear, tMonth, 0).getDate();
+  const validDay = Math.min(day, maxDays);
+  return `${tYear}-${String(tMonth).padStart(2, '0')}-${String(validDay).padStart(2, '0')}`;
+}
+
+function updateBillingPreview() {
+  const preview = el('billingPreview');
+  const dateStr = el('date').value;
+  const payment = el('payment').value;
+  const kind = el('kind').value;
+
+  if (!dateStr) { preview.style.display = 'none'; return; }
+
+  const res = computeFirstBillingDate(dateStr, payment, kind);
+  if (res.isCard) {
+    const mesFatura = new Date(res.billingDate + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    preview.style.display = 'block';
+    preview.innerHTML = `💳 <b>${esc(res.card.name)}</b> (fecha dia ${res.card.close}, vence dia ${res.card.due}):<br>A cobrança cai em <b>${fmtDate(res.billingDate)}</b> (fatura de <b>${mesFatura}</b>).`;
+  } else {
+    preview.style.display = 'none';
+  }
+}
+
+function getAvailableMonths() {
+  const months = new Set(data.map(x => x.date.slice(0, 7)));
+  months.add(new Date().toISOString().slice(0, 7));
+  months.add(selectedMonth);
+  return [...months].sort();
+}
+
+function updateSelectors() {
+  const months = getAvailableMonths();
+  el('filterMonth').innerHTML = months.map(m => {
+    const [y, mo] = m.split('-');
+    const name = new Date(y, mo - 1, 1).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace('.', '');
+    return `<option value="${m}" ${m === selectedMonth ? 'selected' : ''}>${name.toUpperCase()}</option>`;
+  }).join('');
+
+  const curCatFilter = el('filterCat').value;
+  el('filterCat').innerHTML = '<option value="TODAS">Todas as categorias</option>' + categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  if (categories.includes(curCatFilter)) el('filterCat').value = curCatFilter;
+
+  el('category').innerHTML = categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+
+  const fixedMethods = ['Pix', 'Dinheiro', 'Boleto', 'Outro'];
+  const cardOptions = cards.map(c => `<option value="${esc(c.name)}">💳 ${esc(c.name)} (Fecha ${c.close} / Venc. ${c.due})</option>`).join('');
+  const otherOptions = fixedMethods.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+  el('payment').innerHTML = cardOptions + otherOptions;
+}
+
+function changeMonth() {
+  selectedMonth = el('filterMonth').value;
+  render();
+}
+
+function stepMonth(delta) {
+  const months = getAvailableMonths();
+  const idx = months.indexOf(selectedMonth);
+  if (idx + delta >= 0 && idx + delta < months.length) {
+    selectedMonth = months[idx + delta];
+    render();
+  } else {
+    let [y, m] = selectedMonth.split('-').map(Number);
+    m += delta;
+    if (m > 12) { m = 1; y++; }
+    if (m < 1) { m = 12; y--; }
+    selectedMonth = `${y}-${String(m).padStart(2, '0')}`;
+    render();
+  }
+}
+
+function render() {
+  updateSelectors();
+  const [y, mo] = selectedMonth.split('-');
+  const monthLabelName = new Date(y, mo - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  el('balanceMonthLabel').textContent = `Saldo previsto (${monthLabelName})`;
+
+  const monthData = data.filter(x => x.date.startsWith(selectedMonth));
+
+  const income = monthData.filter(x => x.kind === 'receita').reduce((a, x) => a + x.value, 0);
+  const expense = monthData.filter(x => x.kind === 'despesa' || (x.kind === 'conta' && x.paid)).reduce((a, x) => a + x.value, 0);
+
+  el('balance').textContent = money(income - expense);
+  el('income').textContent = money(income);
+  el('expense').textContent = money(expense);
+
+  // Resumo Compartilhado (Apenas x.shared === true)
+  const shared = monthData.filter(x => x.shared && x.kind !== 'receita').reduce((a, x) => a + x.value, 0);
+  el('sharedTotal').textContent = money(shared);
+  el('myShare').textContent = money(shared / 2);
+  el('theirShare').textContent = money(shared / 2);
+
+  // Resumo 100% Pessoal (Despesas próprias + Contas pessoais pagas)
+  const personal = monthData.filter(x => !x.shared && x.kind !== 'receita').reduce((a, x) => a + x.value, 0);
+  el('personalTotal').textContent = money(personal);
+
+  // Aba Início
+  const txHome = monthData.filter(x => x.kind !== 'conta').slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+  el('homeCount').textContent = monthData.filter(x => x.kind !== 'conta').length + ' registros';
+  el('homeTransactions').innerHTML = txHome.length ? txHome.map(x => renderCardItem(x)).join('') : '<div class="card empty">Nenhuma fatura ou lançamento para este mês.</div>';
+
+  // Aba Movimentos
+  const catFilter = el('filterCat').value;
+  let txAll = monthData.filter(x => x.kind !== 'conta');
+  if (catFilter !== 'TODAS') txAll = txAll.filter(x => x.category === catFilter);
+  txAll.sort((a, b) => b.date.localeCompare(a.date));
+  el('movCount').textContent = txAll.length + ' itens';
+  el('allTransactions').innerHTML = txAll.length ? txAll.map(x => renderCardItem(x)).join('') : '<div class="card empty">Nenhum movimento encontrado.</div>';
+
+  // Aba Pagar / Contas do Mês com Seleção em Lote
+  const bills = monthData.filter(x => x.kind === 'conta' || (x.kind === 'despesa' && !x.paid)).slice().sort((a, b) => a.date.localeCompare(b.date));
+  
+  el('batchBillsList').innerHTML = bills.length ? bills.map(x => `
+    <div class="card" style="display:flex;align-items:center;gap:12px">
+      <input type="checkbox" class="bill-check" data-id="${x.id}" style="width:20px;height:20px;cursor:pointer" onchange="updateBatchBar()">
+      <div class="grow">
+        <div class="title">${esc(x.desc)}</div>
+        <div class="sub">Venc/Data: ${fmtDate(x.date)} · ${esc(x.category)} · ${esc(x.payment)}</div>
+        <div style="margin-top:4px"><span class="pill ${x.paid ? 'paid' : 'warn'}">${x.paid ? '✓ Pago' : '⏳ Pendente'}</span> ${x.shared ? '<span class="pill">50/50</span>' : '<span class="pill personal">100% Seu</span>'}</div>
+      </div>
+      <div class="value">${money(x.value)}</div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <button class="tiny" onclick="editSingleEntry('${x.id}')">Editar</button>
+        <button class="tiny del" onclick="removeEntry('${x.id}', '${x.groupId || ''}')">Excluir</button>
+      </div>
+    </div>
+  `).join('') : '<div class="card empty">Nenhuma conta pendente neste mês.</div>';
+
+  updateBatchBar();
+
+  // Lista de Cartões na Aba Contas
+  el('cardsList').innerHTML = cards.map((c, idx) => `
+    <div class="card">
+      <div class="row">
+        <div class="grow">
+          <div class="title">💳 ${esc(c.name)}</div>
+          <div class="sub">Fecha dia <b>${c.close}</b> · Vence dia <b>${c.due}</b></div>
+        </div>
+        <button class="tiny" onclick="openCardModal(${idx})">Editar</button>
+        <button class="tiny del" onclick="deleteCard(${idx})">×</button>
+      </div>
+    </div>
+  `).join('');
+
+  // Aba Resumo
+  const expensesOnly = monthData.filter(x => x.kind !== 'receita');
+  const byCat = {};
+  expensesOnly.forEach(x => { byCat[x.category] = (byCat[x.category] || 0) + x.value; });
+  const catKeys = Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]);
+  el('categorySummary').innerHTML = catKeys.length ? catKeys.map(k => `<div class="cat-row"><span>${esc(k)}</span><b>${money(byCat[k])}</b></div>`).join('') : '<div class="sub">Sem despesas neste mês.</div>';
+
+  const byPay = {};
+  expensesOnly.forEach(x => { byPay[x.payment] = (byPay[x.payment] || 0) + x.value; });
+  const payKeys = Object.keys(byPay).sort((a, b) => byPay[b] - byPay[a]);
+  el('paymentSummary').innerHTML = payKeys.length ? payKeys.map(k => `<div class="cat-row"><span>${esc(k)}</span><b>${money(byPay[k])}</b></div>`).join('') : '<div class="sub">Sem pagamentos neste mês.</div>';
+
+  el('customCatList').innerHTML = categories.map((c, i) => `<span class="pill" style="cursor:pointer" onclick="removeCategory(${i})" title="Toque para remover">${esc(c)} ×</span>`).join('');
+}
+
+function updateBatchBar() {
+  const checkboxes = document.querySelectorAll('.bill-check');
+  let count = 0;
+  let sum = 0;
+  checkboxes.forEach(cb => {
+    if (cb.checked) {
+      count++;
+      const id = cb.getAttribute('data-id');
+      const item = data.find(x => x.id === id);
+      if (item) sum += item.value;
+    }
+  });
+
+  const box = el('batchActionBox');
+  if (count > 0) {
+    box.style.display = 'flex';
+    el('selectedCountText').textContent = `${count} selecionada${count > 1 ? 's' : ''}`;
+    el('selectedSumText').textContent = money(sum);
+  } else {
+    box.style.display = 'none';
+  }
+}
+
+function markSelectedPaid() {
+  const checkboxes = document.querySelectorAll('.bill-check');
+  const idsToPay = [];
+  checkboxes.forEach(cb => {
+    if (cb.checked) idsToPay.push(cb.getAttribute('data-id'));
+  });
+
+  if (idsToPay.length === 0) return;
+
+  data = data.map(x => idsToPay.includes(x.id) ? { ...x, paid: true } : x);
+  save();
+}
+
+function renderCardItem(x) {
+  const isCard = !!findCardByName(x.payment);
+  const purchaseNote = x.purchaseDate && x.purchaseDate !== x.date ? ` (Compra em ${fmtDate(x.purchaseDate)})` : '';
+  const shareLabel = x.shared ? 'Compartilhada 50/50' : 'Própria (100% sua)';
+  return `
+    <div class="card">
+      <div class="row">
+        <div class="grow">
+          <div class="title">${esc(x.desc)}</div>
+          <div class="sub">${isCard ? 'Venc. Fatura:' : 'Data:'} <b>${fmtDate(x.date)}</b>${purchaseNote}</div>
+          <div class="sub"><b>${esc(x.category)}</b> · ${esc(x.payment)} · ${shareLabel}</div>
+        </div>
+        <div class="value ${x.kind === 'receita' ? 'green' : 'red'}">${x.kind === 'receita' ? '+' : '−'} ${money(x.value)}</div>
+      </div>
+      <div class="item-actions">
+        <button class="tiny" onclick="editSingleEntry('${x.id}')">Editar</button>
+        <button class="tiny del" onclick="removeEntry('${x.id}', '${x.groupId || ''}')">Excluir</button>
+      </div>
+    </div>
+  `;
+}
+
+function openForm(kind) {
+  el('entryForm').reset();
+  el('editId').value = '';
+  el('editGroupId').value = '';
+  el('kind').value = kind || 'despesa';
+  el('date').value = new Date().toISOString().slice(0, 10);
+  el('installments').value = 1;
+  el('instField').style.display = 'block';
+  el('editScopeBox').style.display = 'none';
+  el('valLabel').textContent = 'Valor total (R$)';
+  el('dateLabel').textContent = kind === 'conta' ? 'Data de vencimento' : 'Data da compra / lançamento';
+  el('formTitle').textContent = kind === 'conta' ? 'Nova conta a pagar' : 'Novo lançamento';
+  updateBillingPreview();
+  el('overlay').classList.add('show');
+}
+
+function closeForm() { el('overlay').classList.remove('show'); }
+
+function editSingleEntry(id) {
+  const x = data.find(a => a.id === id);
+  if (!x) return;
+  openForm(x.kind);
+  el('editId').value = x.id;
+  el('editGroupId').value = x.groupId || '';
+  el('desc').value = x.desc.replace(/\s*\(\d+\/\d+\)$/, '');
+  el('value').value = x.value;
+  el('date').value = x.purchaseDate || x.date;
+  el('kind').value = x.kind;
+
+  if (!categories.includes(x.category)) categories.push(x.category);
+  const matchedCard = findCardByName(x.payment);
+  if (!matchedCard && x.payment && !['Pix', 'Dinheiro', 'Boleto', 'Outro'].includes(x.payment)) {
+    cards.push({ name: x.payment, close: 1, due: 10 });
+  }
+  updateSelectors();
+
+  el('category').value = x.category;
+  el('shared').value = x.shared ? 'sim' : 'nao';
+  el('payment').value = matchedCard ? matchedCard.name : x.payment;
+  el('owner').value = x.owner;
+  el('instField').style.display = 'none';
+  el('valLabel').textContent = 'Valor de cada parcela (R$)';
+  el('dateLabel').textContent = 'Data da compra original';
+  el('formTitle').textContent = 'Editar lançamento';
+
+  const siblings = x.groupId ? data.filter(item => item.groupId === x.groupId) : [];
+  if (siblings.length > 1) {
+    el('editScopeBox').style.display = 'block';
+    document.querySelector('input[name="editScope"][value="all"]').checked = true;
+  } else {
+    el('editScopeBox').style.display = 'none';
+  }
+
+  updateBillingPreview();
+}
+
+el('entryForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const editId = el('editId').value;
+  const editGroupId = el('editGroupId').value;
+  const baseDesc = el('desc').value.trim();
+  const val = Number(el('value').value);
+  const inputDate = el('date').value;
+  const kind = el('kind').value;
+  const category = el('category').value;
+  const shared = el('shared').value === 'sim';
+  const payment = el('payment').value;
+  const owner = el('owner').value;
+
+  if (editId) {
+    const scopeEl = document.querySelector('input[name="editScope"]:checked');
+    const applyAll = el('editScopeBox').style.display !== 'none' && scopeEl && scopeEl.value === 'all';
+    const { billingDate } = computeFirstBillingDate(inputDate, payment, kind);
+
+    if (applyAll && editGroupId) {
+      const siblings = data.filter(item => item.groupId === editGroupId).sort((a, b) => a.date.localeCompare(b.date));
+      const totalN = siblings.length;
+      data = data.map(item => {
+        if (item.groupId === editGroupId) {
+          const idx = typeof item.installmentIndex === 'number' ? item.installmentIndex : siblings.findIndex(s => s.id === item.id);
+          const newDate = addMonthsToDate(billingDate, idx);
+          const newDesc = totalN > 1 ? `${baseDesc} (${idx + 1}/${totalN})` : baseDesc;
+          return { ...item, desc: newDesc, value: val, date: newDate, purchaseDate: inputDate, kind, category, shared, payment, owner };
+        }
+        return item;
+      });
+      selectedMonth = billingDate.slice(0, 7);
+    } else {
+      const oldItem = data.find(item => item.id === editId);
+      const instOffset = oldItem && typeof oldItem.installmentIndex === 'number' ? oldItem.installmentIndex : 0;
+      const finalDate = addMonthsToDate(billingDate, instOffset);
+      const suffixMatch = oldItem ? oldItem.desc.match(/\s*\(\d+\/\d+\)$/) : null;
+      const newDesc = suffixMatch ? baseDesc + suffixMatch[0] : baseDesc;
+
+      data = data.map(item => item.id === editId ? {
+        ...item, desc: newDesc, value: val, date: finalDate, purchaseDate: inputDate, kind, category, shared, payment, owner
+      } : item);
+      selectedMonth = finalDate.slice(0, 7);
+    }
+  } else {
+    const nInst = Math.max(1, Number(el('installments').value || 1));
+    const groupId = 'g_' + Date.now();
+    const instVal = Number((val / nInst).toFixed(2));
+    const { billingDate } = computeFirstBillingDate(inputDate, payment, kind);
+
+    for (let i = 0; i < nInst; i++) {
+      const dStr = addMonthsToDate(billingDate, i);
+      const itemDesc = nInst > 1 ? `${baseDesc} (${i + 1}/${nInst})` : baseDesc;
+
+      data.push({
+        id: 'item_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+        groupId,
+        installmentIndex: i,
+        desc: itemDesc,
+        value: instVal,
+        date: dStr,
+        purchaseDate: inputDate,
+        kind,
+        category,
+        shared,
+        payment,
+        owner,
+        paid: false
+      });
+    }
+    selectedMonth = billingDate.slice(0, 7);
+  }
+
+  save();
+  closeForm();
+});
+
+function removeEntry(id, groupId) {
+  const hasGroup = groupId && data.filter(x => x.groupId === groupId).length > 1;
+  if (hasGroup) {
+    if (confirm('Este item faz parte de um parcelamento. Clique em OK para excluir TODAS as parcelas ou Cancelar para excluir apenas esta parcela.')) {
+      data = data.filter(x => x.groupId !== groupId);
+    } else if (confirm('Excluir apenas esta parcela individual?')) {
+      data = data.filter(x => x.id !== id);
+    }
+  } else {
+    if (confirm('Excluir este lançamento?')) {
+      data = data.filter(x => x.id !== id);
+    }
+  }
+  save();
+}
+
+function togglePaid(id) {
+  data = data.map(x => x.id === id ? { ...x, paid: !x.paid } : x);
+  save();
+}
+
+function openCardModal(idx = -1) {
+  el('cardForm').reset();
+  el('cardIndex').value = idx;
+  if (idx >= 0) {
+    el('cardName').value = cards[idx].name;
+    el('cardClose').value = cards[idx].close;
+    el('cardDue').value = cards[idx].due;
+  }
+  el('cardOverlay').classList.add('show');
+}
+function closeCardModal() { el('cardOverlay').classList.remove('show'); }
+
+el('cardForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const idx = Number(el('cardIndex').value);
+  const name = el('cardName').value.trim();
+  const close = Number(el('cardClose').value);
+  const due = Number(el('cardDue').value);
+
+  if (idx >= 0) {
+    const oldName = cards[idx].name.trim().toLowerCase();
+    cards[idx] = { name, close, due };
+    data = data.map(item => {
+      if ((item.payment || '').trim().toLowerCase() === oldName) {
+        const basePurchase = item.purchaseDate || item.date;
+        const instOffset = typeof item.installmentIndex === 'number' ? item.installmentIndex : 0;
+        const { billingDate } = computeFirstBillingDate(basePurchase, name, item.kind);
+        const newDueDate = addMonthsToDate(billingDate, instOffset);
+        return { ...item, payment: name, purchaseDate: basePurchase, date: newDueDate };
+      }
+      return item;
+    });
+  } else {
+    cards.push({ name, close, due });
+  }
+  save();
+  closeCardModal();
+});
+
+function deleteCard(idx) {
+  if (confirm('Remover este cartão da lista?')) {
+    cards.splice(idx, 1);
+    save();
+  }
+}
+
+function addCategory() {
+  const val = el('newCatInput').value.trim();
+  if (val && !categories.includes(val)) {
+    categories.push(val);
+    el('newCatInput').value = '';
+    save();
+  }
+}
+function removeCategory(idx) {
+  if (categories.length > 1 && confirm(`Remover a categoria "${categories[idx]}"?`)) {
+    categories.splice(idx, 1);
+    save();
+  }
+}
+
+function exportBackup() {
+  const payload = { app: 'ContaJuntaPro', version: 7, exportedAt: new Date().toISOString(), data, cards, categories };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'contajunta-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importBackup(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const obj = JSON.parse(reader.result);
+      const rows = Array.isArray(obj) ? obj : obj.data;
+      if (!Array.isArray(rows)) throw new Error('Formato inválido');
+
+      if (!confirm(`Importar ${rows.length} lançamentos? Isso atualizará os dados deste navegador.`)) return;
+
+      if (obj.cards && Array.isArray(obj.cards)) cards = obj.cards;
+      if (obj.categories && Array.isArray(obj.categories)) categories = obj.categories;
+
+      let migrated = [];
+      rows.forEach(r => {
+        const nInst = Number(r.installments || 1);
+        const basePurchase = r.purchaseDate || r.date;
+        if (r.payment && !['Pix', 'Dinheiro', 'Boleto', 'Outro'].includes(r.payment) && !findCardByName(r.payment)) {
+          cards.push({ name: r.payment, close: 1, due: 10 });
+        }
+        if (!r.groupId && nInst > 1) {
+          const groupId = 'mig_' + r.id;
+          const instVal = Number((Number(r.value) / nInst).toFixed(2));
+          const { billingDate } = computeFirstBillingDate(basePurchase, r.payment, r.kind);
+          for (let i = 0; i < nInst; i++) {
+            const dStr = addMonthsToDate(billingDate, i);
+            migrated.push({
+              ...r,
+              id: r.id + '_' + i,
+              groupId,
+              installmentIndex: i,
+              desc: `${r.desc} (${i + 1}/${nInst})`,
+              value: instVal,
+              date: dStr,
+              purchaseDate: basePurchase
+            });
+          }
+        } else {
+          const instOffset = typeof r.installmentIndex === 'number' ? r.installmentIndex : 0;
+          const { billingDate } = computeFirstBillingDate(basePurchase, r.payment, r.kind);
+          const dStr = addMonthsToDate(billingDate, instOffset);
+          migrated.push({
+            ...r,
+            groupId: r.groupId || 'g_' + r.id,
+            installmentIndex: instOffset,
+            purchaseDate: basePurchase,
+            date: dStr
+          });
+        }
+      });
+
+      data = migrated;
+      save();
+      alert('Backup importado com sucesso!');
+    } catch (e) {
+      alert('Não foi possível ler o arquivo de backup.');
+    } finally {
+      event.target.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
+render();
+</script>
+</body>
+</html>
