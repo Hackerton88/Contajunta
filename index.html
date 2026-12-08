@@ -44,6 +44,8 @@ main{max-width:760px;margin:-12px auto 20px;padding:0 14px}
 .pill.warn{background:#fdf3e7;color:var(--amber)}
 .pill.paid{background:#e6f4ea;color:var(--green2)}
 .pill.personal{background:#eef3fb;color:var(--blue)}
+.settle-box{margin-top:10px;padding:10px 12px;border-radius:12px;background:#f4f8f5;border:1px solid #d7e5dc;font-size:12.5px;line-height:1.45;color:var(--ink)}
+.settle-box.due{background:#fdf6ec;border-color:#f2d6a8;color:#5c3809}
 .empty{text-align:center;color:var(--muted);padding:24px 12px;font-size:14px}
 nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:10;box-shadow:0 -2px 10px #00000008}
 nav button{background:none;border:0;color:var(--muted);font-size:11px;flex:1;padding:4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -83,6 +85,15 @@ input,select{width:100%;padding:11px;border:1px solid #dce5df;border-radius:11px
 .scope-box input[type="radio"]{width:auto;margin:0}
 .batch-bar{background:#123c2b;color:#fff;padding:12px 14px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;box-shadow:0 4px 12px #123c2b20}
 .batch-bar button{background:#fff;color:var(--green);border:0;padding:8px 14px;border-radius:10px;font-weight:700;cursor:pointer}
+.statement-box{background:#f8faf9;border:1px solid #dce5df;border-radius:12px;padding:12px;margin-top:12px;font-size:12.5px}
+.statement-line{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed #e2eae5}
+.statement-line:last-child{border-bottom:0}
+@media print{
+  header,nav,.overlay,.actions,.item-actions,.batch-bar,.no-print{display:none!important}
+  body{background:#fff;padding-bottom:0}
+  main{margin:0;max-width:100%;padding:0}
+  .card,.balance{box-shadow:none;break-inside:avoid}
+}
 </style>
 </head>
 <body>
@@ -136,6 +147,7 @@ input,select{width:100%;padding:11px;border:1px solid #dce5df;border-radius:11px
       <div class="row"><div class="grow"><div class="label">Total compartilhado a pagar no mês</div><div class="title" id="sharedTotal">R$ 0,00</div></div><span class="pill">Metade para cada</span></div>
       <div class="chartbar"><i id="sharebar" style="width:50%"></i><em style="width:50%"></em></div>
       <div class="row" style="justify-content:space-between"><span class="sub">Sua parte: <b id="myShare">R$ 0,00</b></span><span class="sub">Outra pessoa: <b id="theirShare">R$ 0,00</b></span></div>
+      <div id="coupleSettlement" class="settle-box"></div>
     </div>
 
     <!-- RESUMO 100% PESSOAL -->
@@ -187,6 +199,17 @@ input,select{width:100%;padding:11px;border:1px solid #dce5df;border-radius:11px
 
     <div class="section"><h2>Faturas / Gastos por Pagamento</h2></div>
     <div class="card" id="paymentSummary"></div>
+
+    <div class="section"><h2>Extrato do Mês (PDF / Excel)</h2><small id="statementMonthTag"></small></div>
+    <div class="card">
+      <div class="title">Emitir extrato do perfil ativo</div>
+      <div class="sub">Gere uma versão em PDF/impressão ou baixe em CSV para abrir no Excel/Planilhas.</div>
+      <div class="two no-print" style="margin-top:8px">
+        <button class="btn" type="button" onclick="printStatement()">Salvar PDF / Imprimir</button>
+        <button class="btn secondary" type="button" onclick="exportStatementCSV()">Baixar CSV (Excel)</button>
+      </div>
+      <div id="statementPreview" class="statement-box"></div>
+    </div>
 
     <div class="section"><h2>Categorias Personalizadas</h2></div>
     <div class="card">
@@ -678,556 +701,89 @@ window.stepMonth = function(delta) {
   }
 };
 
-function render() {
-  updateSelectors();
-  const activeData = getActiveData();
-  const [y, mo] = selectedMonth.split('-');
-  const monthLabelName = new Date(y, mo - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-  el('balanceMonthLabel').textContent = `Saldo previsto (${monthLabelName})`;
-
-  const monthData = activeData.filter(x => x.date.startsWith(selectedMonth));
-
-  const income = monthData.filter(x => x.kind === 'receita').reduce((a, x) => a + x.value, 0);
-  const expense = monthData.filter(x => x.kind === 'despesa' || (x.kind === 'conta' && x.paid)).reduce((a, x) => a + x.value, 0);
-
-  el('balance').textContent = money(income - expense);
-  el('income').textContent = money(income);
-  el('expense').textContent = money(expense);
-
-  const shared = monthData.filter(x => x.shared && x.kind !== 'receita').reduce((a, x) => a + x.value, 0);
-  el('sharedTotal').textContent = money(shared);
-  el('myShare').textContent = money(shared / 2);
-  el('theirShare').textContent = money(shared / 2);
-
-  const personal = monthData.filter(x => !x.shared && x.kind !== 'receita').reduce((a, x) => a + x.value, 0);
-  el('personalTotal').textContent = money(personal);
-
-  const txHome = monthData.filter(x => x.kind !== 'conta').slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
-  el('homeCount').textContent = monthData.filter(x => x.kind !== 'conta').length + ' registros';
-  el('homeTransactions').innerHTML = txHome.length ? txHome.map(x => renderCardItem(x)).join('') : '<div class="card empty">Nenhuma fatura ou lançamento para este mês.</div>';
-
-  const catFilter = el('filterCat').value;
-  let txAll = monthData.filter(x => x.kind !== 'conta');
-  if (catFilter !== 'TODAS') txAll = txAll.filter(x => x.category === catFilter);
-  txAll.sort((a, b) => b.date.localeCompare(a.date));
-  el('movCount').textContent = txAll.length + ' itens';
-  el('allTransactions').innerHTML = txAll.length ? txAll.map(x => renderCardItem(x)).join('') : '<div class="card empty">Nenhum movimento encontrado.</div>';
-
-  const bills = monthData.filter(x => x.kind === 'conta' || (x.kind === 'despesa' && !x.paid)).slice().sort((a, b) => a.date.localeCompare(b.date));
-
-  el('batchBillsList').innerHTML = bills.length ? bills.map(x => `
-    <div class="card" style="display:flex;align-items:center;gap:12px">
-      <input type="checkbox" class="bill-check" data-id="${x.id}" style="width:20px;height:20px;cursor:pointer" onchange="updateBatchBar()">
-      <div class="grow">
-        <div class="title">${esc(x.desc)}</div>
-        <div class="sub">Venc/Data: ${fmtDate(x.date)} · ${esc(x.category)} · ${esc(x.payment)}</div>
-        <div style="margin-top:4px"><span class="pill ${x.paid ? 'paid' : 'warn'}">${x.paid ? '✓ Pago' : '⏳ Pendente'}</span> ${x.shared ? '<span class="pill">50/50</span>' : '<span class="pill personal">100% Individual</span>'}</div>
-      </div>
-      <div class="value">${money(x.value)}</div>
-      <div style="display:flex;flex-direction:column;gap:4px">
-        <button class="tiny" onclick="editSingleEntry('${x.id}')">Editar</button>
-        <button class="tiny del" onclick="removeEntry('${x.id}', '${x.groupId || ''}')">Excluir</button>
-      </div>
-    </div>
-  `).join('') : '<div class="card empty">Nenhuma conta pendente neste mês.</div>';
-
-  updateBatchBar();
-
-  el('cardsList').innerHTML = cards.map((c, idx) => `
-    <div class="card">
-      <div class="row">
-        <div class="grow">
-          <div class="title">💳 ${esc(c.name)}</div>
-          <div class="sub">Fecha dia <b>${c.close}</b> · Vence dia <b>${c.due}</b></div>
-        </div>
-        <button class="tiny" onclick="openCardModal(${idx})">Editar</button>
-        <button class="tiny del" onclick="deleteCard(${idx})">×</button>
-      </div>
-    </div>
-  `).join('');
-
-  const expensesOnly = monthData.filter(x => x.kind !== 'receita');
-  const byCat = {};
-  expensesOnly.forEach(x => { byCat[x.category] = (byCat[x.category] || 0) + x.value; });
-  const catKeys = Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]);
-  el('categorySummary').innerHTML = catKeys.length ? catKeys.map(k => `<div class="cat-row"><span>${esc(k)}</span><b>${money(byCat[k])}</b></div>`).join('') : '<div class="sub">Sem despesas neste mês.</div>';
-
-  const byPay = {};
-  expensesOnly.forEach(x => { byPay[x.payment] = (byPay[x.payment] || 0) + x.value; });
-  const payKeys = Object.keys(byPay).sort((a, b) => byPay[b] - byPay[a]);
-  el('paymentSummary').innerHTML = payKeys.length ? payKeys.map(k => `<div class="cat-row"><span>${esc(k)}</span><b>${money(byPay[k])}</b></div>`).join('') : '<div class="sub">Sem pagamentos neste mês.</div>';
-
-  el('customCatList').innerHTML = categories.map((c, i) => `<span class="pill" style="cursor:pointer" onclick="removeCategory(${i})" title="Toque para remover">${esc(c)} ×</span>`).join('');
-}
-
-window.updateBatchBar = function() {
-  const activeData = getActiveData();
-  const checkboxes = document.querySelectorAll('.bill-check');
-  let count = 0;
-  let sum = 0;
-  checkboxes.forEach(cb => {
-    if (cb.checked) {
-      count++;
-      const id = cb.getAttribute('data-id');
-      const item = activeData.find(x => x.id === id);
-      if (item) sum += item.value;
-    }
-  });
-
-  const box = el('batchActionBox');
-  if (count > 0) {
-    box.style.display = 'flex';
-    el('selectedCountText').textContent = `${count} selecionada${count > 1 ? 's' : ''}`;
-    el('selectedSumText').textContent = money(sum);
-  } else {
-    box.style.display = 'none';
-  }
-};
-
-window.markSelectedPaid = async function() {
-  const checkboxes = document.querySelectorAll('.bill-check');
-  const idsToPay = [];
-  checkboxes.forEach(cb => {
-    if (cb.checked) idsToPay.push(cb.getAttribute('data-id'));
-  });
-  if (idsToPay.length === 0) return;
-
-  const updated = getActiveData().map(x => idsToPay.includes(x.id) ? { ...x, paid: true } : x);
-  setActiveData(updated);
-  render();
-
-  for (const id of idsToPay) {
-    const found = updated.find(x => x.id === id);
-    if (found) await persistItem(found);
-  }
-};
-
-function renderCardItem(x) {
-  const isCard = !!findCardByName(x.payment);
-  const purchaseNote = x.purchaseDate && x.purchaseDate !== x.date ? ` (Compra em ${fmtDate(x.purchaseDate)})` : '';
-  const shareLabel = x.shared ? 'Compartilhada 50/50' : 'Individual (100%)';
-  const ownerLabel = x.owner ? ` · Por: ${esc(x.owner)}` : '';
-  return `
-    <div class="card">
-      <div class="row">
-        <div class="grow">
-          <div class="title">${esc(x.desc)}</div>
-          <div class="sub">${isCard ? 'Venc. Fatura:' : 'Data:'} <b>${fmtDate(x.date)}</b>${purchaseNote}</div>
-          <div class="sub"><b>${esc(x.category)}</b> · ${esc(x.payment)} · ${shareLabel}${ownerLabel}</div>
-        </div>
-        <div class="value ${x.kind === 'receita' ? 'green' : 'red'}">${x.kind === 'receita' ? '+' : '−'} ${money(x.value)}</div>
-      </div>
-      <div class="item-actions">
-        <button class="tiny" onclick="editSingleEntry('${x.id}')">Editar</button>
-        <button class="tiny del" onclick="removeEntry('${x.id}', '${x.groupId || ''}')">Excluir</button>
-      </div>
-    </div>
-  `;
-}
-
-window.openForm = function(kind) {
-  el('entryForm').reset();
-  el('editId').value = '';
-  el('editGroupId').value = '';
-  el('kind').value = kind || 'despesa';
-  el('date').value = new Date().toISOString().slice(0, 10);
-  el('installments').value = 1;
-  el('valueMode').value = 'per_installment';
-  el('calcBox').style.display = 'none';
-  el('calcFactor').value = '';
-  setCalcOp('div');
-  el('instLabel').textContent = 'Nº de Parcelas';
-  el('instField').style.display = 'block';
-  el('editScopeBox').style.display = 'none';
-  el('shared').value = currentProfile === 'Junta' ? 'sim' : 'nao';
-  el('owner').value = currentProfile === 'Jéssica' ? 'Jéssica' : 'Heverton';
-  el('valLabel').textContent = 'Valor (R$)';
-  el('dateLabel').textContent = kind === 'conta' ? 'Data de vencimento' : 'Data da compra / lançamento';
-  el('formTitle').textContent = kind === 'conta' ? 'Nova conta a pagar' : 'Novo lançamento';
-  updateBillingPreview();
-  updateCalcPreview();
-  el('overlay').classList.add('show');
-};
-
-window.closeForm = function() { el('overlay').classList.remove('show'); };
-
-window.editSingleEntry = function(id) {
-  const activeData = getActiveData();
-  const x = activeData.find(a => a.id === id);
-  if (!x) return;
-  openForm(x.kind);
-  el('editId').value = x.id;
-  el('editGroupId').value = x.groupId || '';
-  el('desc').value = x.desc.replace(/\s*\(\d+\/\d+\)$/, '');
-  el('value').value = x.value;
-  el('date').value = x.purchaseDate || x.date;
-  el('kind').value = x.kind;
-  el('valueMode').value = 'per_installment';
-
-  if (!categories.includes(x.category)) categories.push(x.category);
-  const matchedCard = findCardByName(x.payment);
-  if (!matchedCard && x.payment && !['Pix', 'Dinheiro', 'Boleto', 'Outro'].includes(x.payment)) {
-    cards.push({ name: x.payment, close: 1, due: 10 });
-  }
-  updateSelectors();
-
-  el('category').value = x.category;
-  el('shared').value = x.shared ? 'sim' : 'nao';
-  el('payment').value = matchedCard ? matchedCard.name : x.payment;
-  el('owner').value = x.owner || 'Heverton';
-  el('valLabel').textContent = 'Valor (R$)';
-  el('dateLabel').textContent = 'Data da compra original';
-  el('formTitle').textContent = 'Editar lançamento';
-
-  const siblings = x.groupId ? activeData.filter(item => item.groupId === x.groupId) : [];
-  if (siblings.length > 1) {
-    el('instField').style.display = 'none';
-    el('editScopeBox').style.display = 'block';
-    document.querySelector('input[name="editScope"][value="all"]').checked = true;
-  } else {
-    el('instField').style.display = 'block';
-    el('instLabel').textContent = 'Dividir em quantas parcelas?';
-    el('installments').value = 1;
-    el('editScopeBox').style.display = 'none';
-  }
-
-  updateBillingPreview();
-  updateCalcPreview();
-};
-
-el('entryForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const editId = el('editId').value;
-  const editGroupId = el('editGroupId').value;
-  const baseDesc = el('desc').value.trim();
-  const rawVal = Number(el('value').value);
-  const inputDate = el('date').value;
-  const kind = el('kind').value;
-  const category = el('category').value;
-  const shared = el('shared').value === 'sim';
-  const payment = el('payment').value;
-  const owner = el('owner').value;
-  const activeData = getActiveData();
-
-  if (editId) {
-    const scopeEl = document.querySelector('input[name="editScope"]:checked');
-    const applyAll = el('editScopeBox').style.display !== 'none' && scopeEl && scopeEl.value === 'all';
-    const { billingDate } = computeFirstBillingDate(inputDate, payment, kind);
-    const convertInst = el('instField').style.display !== 'none'
-      ? Math.max(1, Math.min(60, Number(el('installments').value) || 1))
-      : 1;
-
-    if (applyAll && editGroupId) {
-      const siblings = activeData.filter(item => item.groupId === editGroupId).sort((a, b) => a.date.localeCompare(b.date));
-      const totalInst = siblings.length;
-      const perInstVal = computePerInstallmentValue(rawVal, totalInst);
-      const updatedMap = new Map();
-      siblings.forEach((item, idx) => {
-        const nextDate = addMonthsToDate(billingDate, idx);
-        updatedMap.set(item.id, {
-          ...item,
-          desc: `${baseDesc} (${idx + 1}/${totalInst})`,
-          value: perInstVal,
-          date: nextDate,
-          purchaseDate: inputDate,
-          kind,
-          category,
-          shared,
-          payment,
-          owner,
-          profile: currentProfile
-        });
-      });
-      const nextAll = activeData.map(item => updatedMap.has(item.id) ? updatedMap.get(item.id) : item);
-      setActiveData(nextAll);
-      closeForm();
-      render();
-      for (const [, updatedItem] of updatedMap) {
-        await persistItem(updatedItem);
-      }
-    } else if (convertInst > 1) {
-      const perInstVal = computePerInstallmentValue(rawVal, convertInst);
-      const target = activeData.find(item => item.id === editId) || {};
-      const newGroupId = 'grp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-      const firstItem = {
-        ...target,
-        id: editId,
-        groupId: newGroupId,
-        desc: `${baseDesc} (1/${convertInst})`,
-        value: perInstVal,
-        date: billingDate,
-        purchaseDate: inputDate,
-        kind,
-        category,
-        shared,
-        payment,
-        owner,
-        profile: currentProfile
-      };
-      const extraItems = [];
-      for (let i = 1; i < convertInst; i++) {
-        extraItems.push({
-          id: 'tx_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
-          groupId: newGroupId,
-          desc: `${baseDesc} (${i + 1}/${convertInst})`,
-          value: perInstVal,
-          date: addMonthsToDate(billingDate, i),
-          purchaseDate: inputDate,
-          kind,
-          category,
-          shared,
-          payment,
-          owner,
-          paid: Boolean(target.paid) && kind === 'despesa' && !findCardByName(payment),
-          profile: currentProfile
-        });
-      }
-      const nextAll = activeData.map(item => item.id === editId ? firstItem : item).concat(extraItems);
-      setActiveData(nextAll);
-      closeForm();
-      render();
-      await persistItem(firstItem);
-      for (const item of extraItems) {
-        await persistItem(item);
-      }
-    } else {
-      const perInstVal = computePerInstallmentValue(rawVal, 1);
-      const target = activeData.find(item => item.id === editId);
-      const updatedItem = {
-        ...(target || {}),
-        id: editId,
-        desc: baseDesc,
-        value: perInstVal,
-        date: billingDate,
-        purchaseDate: inputDate,
-        kind,
-        category,
-        shared,
-        payment,
-        owner,
-        profile: currentProfile
-      };
-      setActiveData(activeData.map(item => item.id === editId ? updatedItem : item));
-      closeForm();
-      render();
-      await persistItem(updatedItem);
-    }
+function renderCoupleSettlement(sharedItems) {
+  const box = el('coupleSettlement');
+  if (!box) return;
+  if (!sharedItems.length) {
+    box.className = 'settle-box';
+    box.innerHTML = 'Sem despesas compartilhadas neste mês.';
     return;
   }
 
-  const inst = Math.max(1, Math.min(60, Number(el('installments').value) || 1));
-  const perInstVal = computePerInstallmentValue(rawVal, inst);
-  const { billingDate } = computeFirstBillingDate(inputDate, payment, kind);
-  const groupId = inst > 1 ? ('grp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)) : '';
-  const created = [];
+  let hevertonPaid = 0;
+  let jessicaPaid = 0;
+  let otherPaid = 0;
 
-  for (let i = 0; i < inst; i++) {
-    const itemDate = addMonthsToDate(billingDate, i);
-    created.push({
-      id: 'tx_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
-      groupId,
-      desc: inst > 1 ? `${baseDesc} (${i + 1}/${inst})` : baseDesc,
-      value: perInstVal,
-      date: itemDate,
-      purchaseDate: inputDate,
-      kind,
-      category,
-      shared,
-      payment,
-      owner,
-      paid: kind === 'despesa' && !findCardByName(payment),
-      profile: currentProfile
-    });
-  }
-
-  setActiveData([...activeData, ...created]);
-  closeForm();
-  render();
-  for (const item of created) {
-    await persistItem(item);
-  }
-});
-
-window.removeEntry = async function(id, groupId) {
-  const activeData = getActiveData();
-  const siblings = groupId ? activeData.filter(x => x.groupId === groupId) : [];
-  let deleteAllGroup = false;
-
-  if (siblings.length > 1) {
-    deleteAllGroup = confirm('Este lançamento faz parte de um parcelamento. Deseja excluir TODAS as parcelas?\n\nOK = Todas as parcelas\nCancelar = Apenas esta parcela');
-  } else {
-    if (!confirm('Deseja realmente excluir este lançamento?')) return;
-  }
-
-  const toDelete = deleteAllGroup
-    ? siblings.map(x => x.id)
-    : [id];
-
-  setActiveData(activeData.filter(x => !toDelete.includes(x.id)));
-  render();
-  for (const delId of toDelete) {
-    await removeItemById(delId);
-  }
-};
-
-window.openCardModal = function(idx = -1) {
-  el('cardForm').reset();
-  el('cardIndex').value = idx;
-  if (idx >= 0 && cards[idx]) {
-    el('cardName').value = cards[idx].name;
-    el('cardClose').value = cards[idx].close;
-    el('cardDue').value = cards[idx].due;
-  }
-  el('cardOverlay').classList.add('show');
-};
-
-window.closeCardModal = function() { el('cardOverlay').classList.remove('show'); };
-
-el('cardForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const idx = Number(el('cardIndex').value);
-  const name = el('cardName').value.trim();
-  const closeDay = Math.max(1, Math.min(31, Number(el('cardClose').value)));
-  const dueDay = Math.max(1, Math.min(31, Number(el('cardDue').value)));
-  if (!name) return;
-
-  let oldName = '';
-  if (idx >= 0 && cards[idx]) {
-    oldName = cards[idx].name;
-    cards[idx] = { name, close: closeDay, due: dueDay };
-  } else {
-    cards.push({ name, close: closeDay, due: dueDay });
-  }
-
-  const activeData = getActiveData();
-  const affected = [];
-  const nextData = activeData.map(item => {
-    const match = item.payment && (
-      item.payment.toLowerCase() === name.toLowerCase() ||
-      (oldName && item.payment.toLowerCase() === oldName.toLowerCase())
-    );
-    if (match && item.kind === 'despesa') {
-      const basePurchase = item.purchaseDate || item.date;
-      const { billingDate } = computeFirstBillingDate(basePurchase, name, item.kind);
-      let offset = 0;
-      const mMatch = item.desc.match(/\((\d+)\/(\d+)\)$/);
-      if (mMatch) offset = Number(mMatch[1]) - 1;
-      const updated = { ...item, payment: name, date: addMonthsToDate(billingDate, offset) };
-      affected.push(updated);
-      return updated;
-    }
-    return item;
+  sharedItems.forEach(item => {
+    const val = Number(item.value) || 0;
+    const owner = String(item.owner || '').trim();
+    if (owner === 'Heverton' || owner === 'Eu') hevertonPaid += val;
+    else if (owner === 'Jéssica') jessicaPaid += val;
+    else otherPaid += val;
   });
 
-  setActiveData(nextData);
-  closeCardModal();
-  saveMeta();
-  for (const item of affected) {
-    await persistItem(item);
+  const totalShared = sharedItems.reduce((acc, x) => acc + (Number(x.value) || 0), 0);
+  const fairHalf = totalShared / 2;
+  const diff = Math.round((hevertonPaid - jessicaPaid) / 2 * 100) / 100;
+
+  let statusLine = '';
+  if (Math.abs(diff) < 0.01) {
+    statusLine = '✅ <b>Acerto em dia:</b> o valor pago/lançado por cada um está equilibrado.';
+    box.className = 'settle-box';
+  } else if (diff > 0) {
+    statusLine = `⚖️ <b>Acerto do mês:</b> <b>Jéssica</b> deve transferir <b>${money(diff)}</b> para <b>Heverton</b> (metade de cada: ${money(fairHalf)}).`;
+    box.className = 'settle-box due';
+  } else {
+    statusLine = `⚖️ <b>Acerto do mês:</b> <b>Heverton</b> deve transferir <b>${money(Math.abs(diff))}</b> para <b>Jéssica</b> (metade de cada: ${money(fairHalf)}).`;
+    box.className = 'settle-box due';
   }
-});
 
-window.deleteCard = function(idx) {
-  if (!confirm('Remover este cartão?')) return;
-  cards.splice(idx, 1);
-  saveMeta();
-};
-
-window.addCategory = function() {
-  const val = el('newCatInput').value.trim();
-  if (!val) return;
-  if (!categories.some(c => c.toLowerCase() === val.toLowerCase())) {
-    categories.push(val);
-    el('newCatInput').value = '';
-    saveMeta();
-  }
-};
-
-window.removeCategory = function(idx) {
-  if (categories.length <= 1) return alert('Mantenha pelo menos uma categoria.');
-  categories.splice(idx, 1);
-  saveMeta();
-};
-
-window.exportBackup = function() {
-  const payload = {
-    version: 'contajunta_firebase_v4',
-    profile: currentProfile,
-    exportedAt: new Date().toISOString(),
-    data: getActiveData(),
-    cards,
-    categories
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `contajunta-${currentProfile.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-};
-
-window.importBackup = function(ev) {
-  const file = ev.target.files && ev.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = async () => {
-    try {
-      const parsed = JSON.parse(reader.result);
-      const importedItems = Array.isArray(parsed) ? parsed : (parsed.data || []);
-      if (!Array.isArray(importedItems)) throw new Error('Formato inválido');
-
-      const merged = [...getActiveData()];
-      const existingIds = new Set(merged.map(x => x.id));
-      const toAdd = [];
-
-      for (const item of importedItems) {
-        if (!item || !item.desc || !item.date) continue;
-        const cleanItem = {
-          id: existingIds.has(item.id) ? ('imp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)) : (item.id || ('imp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6))),
-          groupId: item.groupId || '',
-          desc: String(item.desc),
-          value: Number(item.value) || 0,
-          date: String(item.date).slice(0, 10),
-          purchaseDate: String(item.purchaseDate || item.date).slice(0, 10),
-          kind: item.kind || 'despesa',
-          category: item.category || 'Outros',
-          shared: Boolean(item.shared),
-          payment: item.payment || 'Pix',
-          owner: item.owner || 'Heverton',
-          paid: Boolean(item.paid),
-          profile: currentProfile
-        };
-        merged.push(cleanItem);
-        toAdd.push(cleanItem);
-      }
-
-      if (Array.isArray(parsed.cards) && parsed.cards.length) cards = parsed.cards;
-      if (Array.isArray(parsed.categories) && parsed.categories.length) categories = parsed.categories;
-
-      setActiveData(merged);
-      saveMeta();
-      for (const item of toAdd) {
-        await persistItem(item);
-      }
-      alert(`Backup importado com sucesso (${toAdd.length} itens).`);
-    } catch (err) {
-      alert('Não foi possível importar o arquivo: ' + err.message);
-    } finally {
-      ev.target.value = '';
-    }
-  };
-  reader.readAsText(file);
-};
-
-loadLocalProfileData();
-if (currentProfile === 'Junta') {
-  updateSyncIndicator('Conectando ao Firestore...', 'cloud');
-} else {
-  updateSyncIndicator(`Modo local: ${currentProfile}`, 'local');
+  const extraOwner = otherPaid > 0 ? ` · Outros: ${money(otherPaid)}` : '';
+  box.innerHTML = `${statusLine}<div class="sub" style="margin-top:4px">Registrado no mês — Heverton: <b>${money(hevertonPaid)}</b> · Jéssica: <b>${money(jessicaPaid)}</b>${extraOwner}</div>`;
 }
-render();
-startJuntaListener();
-</script>
-</body>
-</html>
+
+function renderStatement(monthData, income, expense, balance, monthLabelName) {
+  el('statementMonthTag').textContent = `${currentProfile} · ${monthLabelName}`;
+  const sorted = monthData.slice().sort((a, b) => a.date.localeCompare(b.date));
+
+  const linesHtml = sorted.length
+    ? sorted.map(x => {
+        const sign = x.kind === 'receita' ? '+' : '−';
+        const cls = x.kind === 'receita' ? 'green' : 'red';
+        return `<div class="statement-line"><span><b>${fmtDate(x.date)}</b> · ${esc(x.desc)} <span class="sub">(${esc(x.payment)} · ${esc(x.owner || currentProfile)})</span></span><b class="${cls}">${sign} ${money(x.value)}</b></div>`;
+      }).join('')
+    : '<div class="sub">Nenhum lançamento registrado neste mês.</div>';
+
+  el('statementPreview').innerHTML = `
+    <div style="font-weight:700;margin-bottom:6px">Extrato — ${esc(currentProfile)} (${esc(monthLabelName)})</div>
+    <div class="statement-line"><span>Entradas</span><b class="green">${money(income)}</b></div>
+    <div class="statement-line"><span>Saídas / Faturas</span><b class="red">${money(expense)}</b></div>
+    <div class="statement-line"><span>Saldo previsto</span><b>${money(balance)}</b></div>
+    <div style="font-weight:700;margin:10px 0 4px">Lançamentos (${sorted.length})</div>
+    ${linesHtml}
+  `;
+}
+
+window.printStatement = function() {
+  window.print();
+};
+
+window.exportStatementCSV = function() {
+  const activeData = getActiveData();
+  const monthData = activeData.filter(x => x.date.startsWith(selectedMonth)).sort((a, b) => a.date.localeCompare(b.date));
+  const csvEscape = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+  const header = ['Data', 'Tipo', 'Descricao', 'Categoria', 'Pagamento', 'Divisao', 'Responsavel', 'Status', 'Valor'];
+  const rows = monthData.map(x => [
+    fmtDate(x.date),
+    x.kind,
+    x.desc,
+    x.category,
+    x.payment,
+    x.shared ? 'Compartilhada 50/50' : 'Individual 100%',
+    x.owner || currentProfile,
+    x.kind === 'conta' ? (x.paid ? 'Pago' : 'Pendente') : 'Lancado',
+    Number(x.value || 0).toFixed(2).replace('.', ',')
+  ]);
+
+  const csvContent = '\uFEFF' + [header,
