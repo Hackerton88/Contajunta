@@ -330,4 +330,1028 @@ input,select{width:100%;padding:11px;border:1px solid #dce5df;border-radius:11px
       <input type="hidden" id="cardIndex" value="-1">
       <div class="field"><label>Nome do Cartão</label><input id="cardName" required placeholder="Ex.: Cartão compartilhado Mercado pago"></div>
       <div class="two">
-        <div class="field"><label>Dia do Fechamento</label><input id="cardClose" type="number" min="1" max="31" required placeholder="Ex
+        <div class="field"><label>Dia do Fechamento</label><input id="cardClose" type="number" min="1" max="31" required placeholder="Ex.: 28"></div>
+        <div class="field"><label>Dia do Vencimento</label><input id="cardDue" type="number" min="1" max="31" required placeholder="Ex.: 4"></div>
+      </div>
+      <button class="btn" type="submit">Salvar Cartão</button>
+    </form>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+import {
+  getFirestore,
+  collection,
+  doc,
+  setDoc,
+  deleteDoc,
+  onSnapshot
+} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyD_rLkSGZAngbH2E3og-ijUPlp9mt3j39E",
+  authDomain: "contajunta-casal.firebaseapp.com",
+  projectId: "contajunta-casal",
+  storageBucket: "contajunta-casal.firebasestorage.app",
+  messagingSenderId: "175399606680",
+  appId: "1:175399606680:web:f23876329b32ab9c00b3ed",
+  measurementId: "G-5KRNGMF3JL"
+};
+
+const app = initializeApp(FIREBASE_CONFIG);
+const db = getFirestore(app);
+const juntaCollection = collection(db, "contajunta_junta_items");
+
+const KEY_PROFILE = 'contajunta_active_profile_v1';
+const KEY_CARDS = 'contajunta_cards_v7';
+const KEY_CATS = 'contajunta_cats_v7';
+
+const localKeyForProfile = prof => `contajunta_local_${encodeURIComponent(prof)}_v1`;
+
+const defaultCards = [
+  { name: 'Cartão compartilhado', close: 3, due: 10 },
+  { name: 'Meu cartão', close: 8, due: 15 },
+  { name: 'Cartão da outra pessoa', close: 15, due: 22 }
+];
+const defaultCats = ['Casa', 'Mercado', 'Transporte', 'Saúde', 'Educação', 'Lazer', 'Salário', 'Outros'];
+
+let currentProfile = localStorage.getItem(KEY_PROFILE) || 'Junta';
+let juntaItems = [];
+let localItems = [];
+let cards = JSON.parse(localStorage.getItem(KEY_CARDS) || localStorage.getItem('contajunta_cards_v6') || JSON.stringify(defaultCards));
+let categories = JSON.parse(localStorage.getItem(KEY_CATS) || localStorage.getItem('contajunta_cats_v6') || JSON.stringify(defaultCats));
+
+function getActiveData() {
+  return currentProfile === 'Junta' ? juntaItems : localItems;
+}
+
+function setActiveData(nextArr) {
+  if (currentProfile === 'Junta') {
+    juntaItems = nextArr;
+  } else {
+    localItems = nextArr;
+    localStorage.setItem(localKeyForProfile(currentProfile), JSON.stringify(localItems));
+  }
+}
+
+function loadLocalProfileData() {
+  const raw = localStorage.getItem(localKeyForProfile(currentProfile));
+  if (raw) {
+    localItems = JSON.parse(raw);
+  } else {
+    const legacyRaw = localStorage.getItem('contajunta_pro_v7') || localStorage.getItem('contajunta_pro_v6') || '[]';
+    const legacyArr = JSON.parse(legacyRaw);
+    localItems = Array.isArray(legacyArr) ? legacyArr : [];
+  }
+}
+
+function updateSyncIndicator(stateText, mode = 'cloud') {
+  const dot = document.getElementById('syncDot');
+  const txt = document.getElementById('syncStatusText');
+  const hint = document.getElementById('syncProfileHint');
+  const sub = document.getElementById('profileSubtitle');
+
+  if (txt) txt.textContent = stateText;
+  if (dot) {
+    dot.classList.remove('local', 'warn');
+    if (mode === 'local') dot.classList.add('local');
+    if (mode === 'warn') dot.classList.add('warn');
+  }
+  if (sub) {
+    sub.textContent = currentProfile === 'Junta'
+      ? 'Perfil: Junta (Nuvem Firestore)'
+      : `Perfil: ${currentProfile} (Apenas neste aparelho)`;
+  }
+  if (hint) {
+    hint.textContent = currentProfile === 'Junta'
+      ? 'Sincronizado em tempo real'
+      : 'Privado neste dispositivo';
+  }
+}
+
+function startJuntaListener() {
+  onSnapshot(juntaCollection, (snapshot) => {
+    const items = [];
+    snapshot.forEach((docSnap) => {
+      const d = docSnap.data();
+      items.push({ ...d, id: d.id || docSnap.id });
+    });
+    juntaItems = items;
+    if (currentProfile === 'Junta') {
+      updateSyncIndicator('Junta conectado em tempo real', 'cloud');
+      render();
+    }
+  }, (err) => {
+    console.error('Erro Firestore:', err);
+    if (currentProfile === 'Junta') {
+      updateSyncIndicator('Aviso de conexão/regras no Firestore', 'warn');
+    }
+  });
+}
+
+async function persistItem(item) {
+  if (currentProfile === 'Junta') {
+    updateSyncIndicator('Salvando no Junta...', 'cloud');
+    await setDoc(doc(juntaCollection, item.id), item);
+    updateSyncIndicator('Junta conectado em tempo real', 'cloud');
+  } else {
+    localStorage.setItem(localKeyForProfile(currentProfile), JSON.stringify(localItems));
+  }
+}
+
+async function removeItemById(id) {
+  if (currentProfile === 'Junta') {
+    updateSyncIndicator('Removendo do Junta...', 'cloud');
+    await deleteDoc(doc(juntaCollection, id));
+    updateSyncIndicator('Junta conectado em tempo real', 'cloud');
+  } else {
+    localItems = localItems.filter(x => x.id !== id);
+    localStorage.setItem(localKeyForProfile(currentProfile), JSON.stringify(localItems));
+  }
+}
+
+window.changeProfile = function() {
+  currentProfile = el('profileSelect').value;
+  localStorage.setItem(KEY_PROFILE, currentProfile);
+  if (currentProfile === 'Junta') {
+    updateSyncIndicator('Sincronizando Junta...', 'cloud');
+    render();
+  } else {
+    loadLocalProfileData();
+    updateSyncIndicator(`Modo local: ${currentProfile}`, 'local');
+    render();
+  }
+};
+
+let selectedMonth = new Date().toISOString().slice(0, 7);
+let calcOp = 'div';
+
+const money = n => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const el = id => document.getElementById(id);
+const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtDate = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('pt-BR') : '';
+
+window.toggleCalcBox = function() {
+  const box = el('calcBox');
+  const willShow = box.style.display === 'none';
+  box.style.display = willShow ? 'block' : 'none';
+  if (willShow) {
+    const instVal = Number(el('installments').value);
+    if (!el('calcFactor').value && instVal > 1) {
+      el('calcFactor').value = instVal;
+    }
+    updateCalcPreview();
+  }
+};
+
+window.setCalcOp = function(op) {
+  calcOp = op;
+  el('opDivBtn').classList.toggle('active', op === 'div');
+  el('opMulBtn').classList.toggle('active', op === 'mul');
+  updateCalcPreview();
+};
+
+function computeCalcValue() {
+  const base = Number(el('value').value) || 0;
+  const factor = Number(el('calcFactor').value) || 0;
+  if (!base || !factor) return 0;
+  const raw = calcOp === 'div' ? (base / factor) : (base * factor);
+  return Math.round(raw * 100) / 100;
+}
+
+window.updateCalcPreview = function() {
+  const res = computeCalcValue();
+  el('calcResultText').textContent = money(res);
+};
+
+window.applyCalcResult = function() {
+  const res = computeCalcValue();
+  if (res > 0) {
+    el('value').value = res.toFixed(2);
+    updateBillingPreview();
+    updateCalcPreview();
+  }
+};
+
+function saveMeta() {
+  localStorage.setItem(KEY_CARDS, JSON.stringify(cards));
+  localStorage.setItem(KEY_CATS, JSON.stringify(categories));
+  render();
+}
+
+window.showTab = function(tabName, btn) {
+  document.querySelectorAll('.tab-view').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  el('tab-' + tabName).classList.add('active');
+  if (btn) btn.classList.add('active');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+function findCardByName(name) {
+  if (!name) return null;
+  const clean = name.trim().toLowerCase();
+  return cards.find(c => c.name.trim().toLowerCase() === clean) || null;
+}
+
+function computeFirstBillingDate(purchaseDateStr, paymentName, kind) {
+  const card = findCardByName(paymentName);
+  let [year, month, day] = purchaseDateStr.split('-').map(Number);
+
+  if (!card || kind !== 'despesa') {
+    return { billingDate: purchaseDateStr, isCard: false };
+  }
+
+  let monthOffset = card.due < card.close ? 1 : 0;
+  if (day >= card.close) {
+    monthOffset += 1;
+  }
+
+  let targetMonth = (month - 1) + monthOffset;
+  let targetYear = year + Math.floor(targetMonth / 12);
+  targetMonth = (targetMonth % 12) + 1;
+
+  const maxDays = new Date(targetYear, targetMonth, 0).getDate();
+  const dueDay = Math.min(card.due, maxDays);
+
+  const billingDate = `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(dueDay).padStart(2, '0')}`;
+  return { billingDate, isCard: true, card };
+}
+
+function addMonthsToDate(baseBillingDate, monthsToAdd) {
+  let [year, month, day] = baseBillingDate.split('-').map(Number);
+  let tMonth = (month - 1) + monthsToAdd;
+  let tYear = year + Math.floor(tMonth / 12);
+  tMonth = (tMonth % 12) + 1;
+  const maxDays = new Date(tYear, tMonth, 0).getDate();
+  const validDay = Math.min(day, maxDays);
+  return `${tYear}-${String(tMonth).padStart(2, '0')}-${String(validDay).padStart(2, '0')}`;
+}
+
+function getEffectiveCountForPreview() {
+  const editId = el('editId').value;
+  const editGroupId = el('editGroupId').value;
+  const activeData = getActiveData();
+  const inputInst = Math.max(1, Math.min(60, Number(el('installments').value) || 1));
+
+  if (editId && editGroupId) {
+    const siblings = activeData.filter(item => item.groupId === editGroupId);
+    if (siblings.length > 1) {
+      const scopeEl = document.querySelector('input[name="editScope"]:checked');
+      if (!scopeEl || scopeEl.value === 'all') {
+        return siblings.length;
+      }
+      return 1;
+    }
+  }
+  return inputInst;
+}
+
+function computePerInstallmentValue(rawVal, count) {
+  const nVal = Number(rawVal) || 0;
+  const mode = el('valueMode').value;
+  if (mode === 'total_divide' && count > 1) {
+    return Math.round((nVal / count) * 100) / 100;
+  }
+  return Math.round(nVal * 100) / 100;
+}
+
+window.updateBillingPreview = function() {
+  const preview = el('billingPreview');
+  const dateStr = el('date').value;
+  const payment = el('payment').value;
+  const kind = el('kind').value;
+  const rawVal = Number(el('value').value) || 0;
+  const count = getEffectiveCountForPreview();
+  const perInst = computePerInstallmentValue(rawVal, count);
+
+  const lines = [];
+  if (rawVal > 0) {
+    if (count > 1) {
+      lines.push(`💰 Cada uma das <b>${count} parcelas</b> ficará em <b>${money(perInst)}</b> (total de <b>${money(perInst * count)}</b>).`);
+    } else {
+      lines.push(`💰 Valor do lançamento: <b>${money(perInst)}</b>.`);
+    }
+  }
+
+  if (dateStr) {
+    const res = computeFirstBillingDate(dateStr, payment, kind);
+    if (res.isCard) {
+      const mesFatura = new Date(res.billingDate + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+      const instInfo = count > 1 ? ` (${count}x até ${fmtDate(addMonthsToDate(res.billingDate, count - 1))})` : '';
+      lines.push(`💳 <b>${esc(res.card.name)}</b> (fecha dia ${res.card.close}, vence dia ${res.card.due}): 1ª cobrança em <b>${fmtDate(res.billingDate)}</b> (fatura de <b>${mesFatura}</b>)${instInfo}.`);
+    }
+  }
+
+  if (lines.length) {
+    preview.style.display = 'block';
+    preview.innerHTML = lines.join('<br>');
+  } else {
+    preview.style.display = 'none';
+  }
+};
+
+function getAvailableMonths() {
+  const activeData = getActiveData();
+  const months = new Set(activeData.map(x => x.date.slice(0, 7)));
+  months.add(new Date().toISOString().slice(0, 7));
+  months.add(selectedMonth);
+  return [...months].sort();
+}
+
+function updateSelectors() {
+  el('profileSelect').value = currentProfile;
+
+  const months = getAvailableMonths();
+  el('filterMonth').innerHTML = months.map(m => {
+    const [y, mo] = m.split('-');
+    const name = new Date(y, mo - 1, 1).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace('.', '');
+    return `<option value="${m}" ${m === selectedMonth ? 'selected' : ''}>${name.toUpperCase()}</option>`;
+  }).join('');
+
+  const curCatFilter = el('filterCat').value;
+  el('filterCat').innerHTML = '<option value="TODAS">Todas as categorias</option>' + categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  if (categories.includes(curCatFilter)) el('filterCat').value = curCatFilter;
+
+  el('category').innerHTML = categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+
+  const fixedMethods = ['Pix', 'Dinheiro', 'Boleto', 'Outro'];
+  const cardOptions = cards.map(c => `<option value="${esc(c.name)}">💳 ${esc(c.name)} (Fecha ${c.close} / Venc. ${c.due})</option>`).join('');
+  const otherOptions = fixedMethods.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+  el('payment').innerHTML = cardOptions + otherOptions;
+}
+
+window.changeMonth = function() {
+  selectedMonth = el('filterMonth').value;
+  render();
+};
+
+window.stepMonth = function(delta) {
+  const months = getAvailableMonths();
+  const idx = months.indexOf(selectedMonth);
+  if (idx + delta >= 0 && idx + delta < months.length) {
+    selectedMonth = months[idx + delta];
+    render();
+  } else {
+    let [y, m] = selectedMonth.split('-').map(Number);
+    m += delta;
+    if (m > 12) { m = 1; y++; }
+    if (m < 1) { m = 12; y--; }
+    selectedMonth = `${y}-${String(m).padStart(2, '0')}`;
+    render();
+  }
+};
+
+function renderCoupleSettlement(sharedItems) {
+  const box = el('coupleSettlement');
+  if (!box) return;
+  if (!sharedItems.length) {
+    box.className = 'settle-box';
+    box.innerHTML = 'Sem despesas compartilhadas neste mês.';
+    return;
+  }
+
+  let hevertonPaid = 0;
+  let jessicaPaid = 0;
+  let otherPaid = 0;
+
+  sharedItems.forEach(item => {
+    const val = Number(item.value) || 0;
+    const owner = String(item.owner || '').trim();
+    if (owner === 'Heverton' || owner === 'Eu') hevertonPaid += val;
+    else if (owner === 'Jéssica') jessicaPaid += val;
+    else otherPaid += val;
+  });
+
+  const totalShared = sharedItems.reduce((acc, x) => acc + (Number(x.value) || 0), 0);
+  const fairHalf = totalShared / 2;
+  const diff = Math.round((hevertonPaid - jessicaPaid) / 2 * 100) / 100;
+
+  let statusLine = '';
+  if (Math.abs(diff) < 0.01) {
+    statusLine = '✅ <b>Acerto em dia:</b> o valor pago/lançado por cada um está equilibrado.';
+    box.className = 'settle-box';
+  } else if (diff > 0) {
+    statusLine = `⚖️ <b>Acerto do mês:</b> <b>Jéssica</b> deve transferir <b>${money(diff)}</b> para <b>Heverton</b> (metade de cada: ${money(fairHalf)}).`;
+    box.className = 'settle-box due';
+  } else {
+    statusLine = `⚖️ <b>Acerto do mês:</b> <b>Heverton</b> deve transferir <b>${money(Math.abs(diff))}</b> para <b>Jéssica</b> (metade de cada: ${money(fairHalf)}).`;
+    box.className = 'settle-box due';
+  }
+
+  const extraOwner = otherPaid > 0 ? ` · Outros: ${money(otherPaid)}` : '';
+  box.innerHTML = `${statusLine}<div class="sub" style="margin-top:4px">Registrado no mês — Heverton: <b>${money(hevertonPaid)}</b> · Jéssica: <b>${money(jessicaPaid)}</b>${extraOwner}</div>`;
+}
+
+function renderStatement(monthData, income, expense, balance, monthLabelName) {
+  el('statementMonthTag').textContent = `${currentProfile} · ${monthLabelName}`;
+  const sorted = monthData.slice().sort((a, b) => a.date.localeCompare(b.date));
+
+  const linesHtml = sorted.length
+    ? sorted.map(x => {
+        const sign = x.kind === 'receita' ? '+' : '−';
+        const cls = x.kind === 'receita' ? 'green' : 'red';
+        return `<div class="statement-line"><span><b>${fmtDate(x.date)}</b> · ${esc(x.desc)} <span class="sub">(${esc(x.payment)} · ${esc(x.owner || currentProfile)})</span></span><b class="${cls}">${sign} ${money(x.value)}</b></div>`;
+      }).join('')
+    : '<div class="sub">Nenhum lançamento registrado neste mês.</div>';
+
+  el('statementPreview').innerHTML = `
+    <div style="font-weight:700;margin-bottom:6px">Extrato — ${esc(currentProfile)} (${esc(monthLabelName)})</div>
+    <div class="statement-line"><span>Entradas</span><b class="green">${money(income)}</b></div>
+    <div class="statement-line"><span>Saídas / Faturas</span><b class="red">${money(expense)}</b></div>
+    <div class="statement-line"><span>Saldo previsto</span><b>${money(balance)}</b></div>
+    <div style="font-weight:700;margin:10px 0 4px">Lançamentos (${sorted.length})</div>
+    ${linesHtml}
+  `;
+}
+
+window.printStatement = function() {
+  window.print();
+};
+
+window.exportStatementCSV = function() {
+  const activeData = getActiveData();
+  const monthData = activeData.filter(x => x.date.startsWith(selectedMonth)).sort((a, b) => a.date.localeCompare(b.date));
+  const csvEscape = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+  const header = ['Data', 'Tipo', 'Descricao', 'Categoria', 'Pagamento', 'Divisao', 'Responsavel', 'Status', 'Valor'];
+  const rows = monthData.map(x => [
+    fmtDate(x.date),
+    x.kind,
+    x.desc,
+    x.category,
+    x.payment,
+    x.shared ? 'Compartilhada 50/50' : 'Individual 100%',
+    x.owner || currentProfile,
+    x.kind === 'conta' ? (x.paid ? 'Pago' : 'Pendente') : 'Lancado',
+    Number(x.value || 0).toFixed(2).replace('.', ',')
+  ]);
+
+  const csvContent = '\uFEFF' + [header, ...rows].map(r => r.map(csvEscape).join(';')).join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `extrato-contajunta-${currentProfile.toLowerCase()}-${selectedMonth}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+function render() {
+  updateSelectors();
+  const activeData = getActiveData();
+  const [y, mo] = selectedMonth.split('-');
+  const monthLabelName = new Date(y, mo - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  el('balanceMonthLabel').textContent = `Saldo previsto (${monthLabelName})`;
+
+  const monthData = activeData.filter(x => x.date.startsWith(selectedMonth));
+
+  const income = monthData.filter(x => x.kind === 'receita').reduce((a, x) => a + x.value, 0);
+  const expense = monthData.filter(x => x.kind === 'despesa' || (x.kind === 'conta' && x.paid)).reduce((a, x) => a + x.value, 0);
+  const balance = income - expense;
+
+  el('balance').textContent = money(balance);
+  el('income').textContent = money(income);
+  el('expense').textContent = money(expense);
+
+  const sharedItems = monthData.filter(x => x.shared && x.kind !== 'receita');
+  const shared = sharedItems.reduce((a, x) => a + x.value, 0);
+  el('sharedTotal').textContent = money(shared);
+  el('myShare').textContent = money(shared / 2);
+  el('theirShare').textContent = money(shared / 2);
+  renderCoupleSettlement(sharedItems);
+
+  const personal = monthData.filter(x => !x.shared && x.kind !== 'receita').reduce((a, x) => a + x.value, 0);
+  el('personalTotal').textContent = money(personal);
+
+  const txHome = monthData.filter(x => x.kind !== 'conta').slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+  el('homeCount').textContent = monthData.filter(x => x.kind !== 'conta').length + ' registros';
+  el('homeTransactions').innerHTML = txHome.length ? txHome.map(x => renderCardItem(x)).join('') : '<div class="card empty">Nenhuma fatura ou lançamento para este mês.</div>';
+
+  const catFilter = el('filterCat').value;
+  let txAll = monthData.filter(x => x.kind !== 'conta');
+  if (catFilter !== 'TODAS') txAll = txAll.filter(x => x.category === catFilter);
+  txAll.sort((a, b) => b.date.localeCompare(a.date));
+  el('movCount').textContent = txAll.length + ' itens';
+  el('allTransactions').innerHTML = txAll.length ? txAll.map(x => renderCardItem(x)).join('') : '<div class="card empty">Nenhum movimento encontrado.</div>';
+
+  const bills = monthData.filter(x => x.kind === 'conta' || (x.kind === 'despesa' && !x.paid)).slice().sort((a, b) => a.date.localeCompare(b.date));
+
+  el('batchBillsList').innerHTML = bills.length ? bills.map(x => `
+    <div class="card" style="display:flex;align-items:center;gap:12px">
+      <input type="checkbox" class="bill-check" data-id="${x.id}" style="width:20px;height:20px;cursor:pointer" onchange="updateBatchBar()">
+      <div class="grow">
+        <div class="title">${esc(x.desc)}</div>
+        <div class="sub">Venc/Data: ${fmtDate(x.date)} · ${esc(x.category)} · ${esc(x.payment)}</div>
+        <div style="margin-top:4px"><span class="pill ${x.paid ? 'paid' : 'warn'}">${x.paid ? '✓ Pago' : '⏳ Pendente'}</span> ${x.shared ? '<span class="pill">50/50</span>' : '<span class="pill personal">100% Individual</span>'}</div>
+      </div>
+      <div class="value">${money(x.value)}</div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <button class="tiny" onclick="editSingleEntry('${x.id}')">Editar</button>
+        <button class="tiny del" onclick="removeEntry('${x.id}', '${x.groupId || ''}')">Excluir</button>
+      </div>
+    </div>
+  `).join('') : '<div class="card empty">Nenhuma conta pendente neste mês.</div>';
+
+  updateBatchBar();
+
+  el('cardsList').innerHTML = cards.map((c, idx) => `
+    <div class="card">
+      <div class="row">
+        <div class="grow">
+          <div class="title">💳 ${esc(c.name)}</div>
+          <div class="sub">Fecha dia <b>${c.close}</b> · Vence dia <b>${c.due}</b></div>
+        </div>
+        <button class="tiny" onclick="openCardModal(${idx})">Editar</button>
+        <button class="tiny del" onclick="deleteCard(${idx})">×</button>
+      </div>
+    </div>
+  `).join('');
+
+  const expensesOnly = monthData.filter(x => x.kind !== 'receita');
+  const byCat = {};
+  expensesOnly.forEach(x => { byCat[x.category] = (byCat[x.category] || 0) + x.value; });
+  const catKeys = Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]);
+  el('categorySummary').innerHTML = catKeys.length ? catKeys.map(k => `<div class="cat-row"><span>${esc(k)}</span><b>${money(byCat[k])}</b></div>`).join('') : '<div class="sub">Sem despesas neste mês.</div>';
+
+  const byPay = {};
+  expensesOnly.forEach(x => { byPay[x.payment] = (byPay[x.payment] || 0) + x.value; });
+  const payKeys = Object.keys(byPay).sort((a, b) => byPay[b] - byPay[a]);
+  el('paymentSummary').innerHTML = payKeys.length ? payKeys.map(k => `<div class="cat-row"><span>${esc(k)}</span><b>${money(byPay[k])}</b></div>`).join('') : '<div class="sub">Sem pagamentos neste mês.</div>';
+
+  renderStatement(monthData, income, expense, balance, monthLabelName);
+
+  el('customCatList').innerHTML = categories.map((c, i) => `<span class="pill" style="cursor:pointer" onclick="removeCategory(${i})" title="Toque para remover">${esc(c)} ×</span>`).join('');
+}
+
+window.updateBatchBar = function() {
+  const activeData = getActiveData();
+  const checkboxes = document.querySelectorAll('.bill-check');
+  let count = 0;
+  let sum = 0;
+  checkboxes.forEach(cb => {
+    if (cb.checked) {
+      count++;
+      const id = cb.getAttribute('data-id');
+      const item = activeData.find(x => x.id === id);
+      if (item) sum += item.value;
+    }
+  });
+
+  const box = el('batchActionBox');
+  if (count > 0) {
+    box.style.display = 'flex';
+    el('selectedCountText').textContent = `${count} selecionada${count > 1 ? 's' : ''}`;
+    el('selectedSumText').textContent = money(sum);
+  } else {
+    box.style.display = 'none';
+  }
+};
+
+window.markSelectedPaid = async function() {
+  const checkboxes = document.querySelectorAll('.bill-check');
+  const idsToPay = [];
+  checkboxes.forEach(cb => {
+    if (cb.checked) idsToPay.push(cb.getAttribute('data-id'));
+  });
+  if (idsToPay.length === 0) return;
+
+  const updated = getActiveData().map(x => idsToPay.includes(x.id) ? { ...x, paid: true } : x);
+  setActiveData(updated);
+  render();
+
+  for (const id of idsToPay) {
+    const found = updated.find(x => x.id === id);
+    if (found) await persistItem(found);
+  }
+};
+
+function renderCardItem(x) {
+  const isCard = !!findCardByName(x.payment);
+  const purchaseNote = x.purchaseDate && x.purchaseDate !== x.date ? ` (Compra em ${fmtDate(x.purchaseDate)})` : '';
+  const shareLabel = x.shared ? 'Compartilhada 50/50' : 'Individual (100%)';
+  const ownerLabel = x.owner ? ` · Por: ${esc(x.owner)}` : '';
+  return `
+    <div class="card">
+      <div class="row">
+        <div class="grow">
+          <div class="title">${esc(x.desc)}</div>
+          <div class="sub">${isCard ? 'Venc. Fatura:' : 'Data:'} <b>${fmtDate(x.date)}</b>${purchaseNote}</div>
+          <div class="sub"><b>${esc(x.category)}</b> · ${esc(x.payment)} · ${shareLabel}${ownerLabel}</div>
+        </div>
+        <div class="value ${x.kind === 'receita' ? 'green' : 'red'}">${x.kind === 'receita' ? '+' : '−'} ${money(x.value)}</div>
+      </div>
+      <div class="item-actions">
+        <button class="tiny" onclick="editSingleEntry('${x.id}')">Editar</button>
+        <button class="tiny del" onclick="removeEntry('${x.id}', '${x.groupId || ''}')">Excluir</button>
+      </div>
+    </div>
+  `;
+}
+
+window.openForm = function(kind) {
+  el('entryForm').reset();
+  el('editId').value = '';
+  el('editGroupId').value = '';
+  el('kind').value = kind || 'despesa';
+  el('date').value = new Date().toISOString().slice(0, 10);
+  el('installments').value = 1;
+  el('valueMode').value = 'per_installment';
+  el('calcBox').style.display = 'none';
+  el('calcFactor').value = '';
+  setCalcOp('div');
+  el('instLabel').textContent = 'Nº de Parcelas';
+  el('instField').style.display = 'block';
+  el('editScopeBox').style.display = 'none';
+  el('shared').value = currentProfile === 'Junta' ? 'sim' : 'nao';
+  el('owner').value = currentProfile === 'Jéssica' ? 'Jéssica' : 'Heverton';
+  el('valLabel').textContent = 'Valor (R$)';
+  el('dateLabel').textContent = kind === 'conta' ? 'Data de vencimento' : 'Data da compra / lançamento';
+  el('formTitle').textContent = kind === 'conta' ? 'Nova conta a pagar' : 'Novo lançamento';
+  updateBillingPreview();
+  updateCalcPreview();
+  el('overlay').classList.add('show');
+};
+
+window.closeForm = function() { el('overlay').classList.remove('show'); };
+
+window.editSingleEntry = function(id) {
+  const activeData = getActiveData();
+  const x = activeData.find(a => a.id === id);
+  if (!x) return;
+  openForm(x.kind);
+  el('editId').value = x.id;
+  el('editGroupId').value = x.groupId || '';
+  el('desc').value = x.desc.replace(/\s*\(\d+\/\d+\)$/, '');
+  el('value').value = x.value;
+  el('date').value = x.purchaseDate || x.date;
+  el('kind').value = x.kind;
+  el('valueMode').value = 'per_installment';
+
+  if (!categories.includes(x.category)) categories.push(x.category);
+  const matchedCard = findCardByName(x.payment);
+  if (!matchedCard && x.payment && !['Pix', 'Dinheiro', 'Boleto', 'Outro'].includes(x.payment)) {
+    cards.push({ name: x.payment, close: 1, due: 10 });
+  }
+  updateSelectors();
+
+  el('category').value = x.category;
+  el('shared').value = x.shared ? 'sim' : 'nao';
+  el('payment').value = matchedCard ? matchedCard.name : x.payment;
+  el('owner').value = x.owner || 'Heverton';
+  el('valLabel').textContent = 'Valor (R$)';
+  el('dateLabel').textContent = 'Data da compra original';
+  el('formTitle').textContent = 'Editar lançamento';
+
+  const siblings = x.groupId ? activeData.filter(item => item.groupId === x.groupId) : [];
+  if (siblings.length > 1) {
+    el('instField').style.display = 'none';
+    el('editScopeBox').style.display = 'block';
+    document.querySelector('input[name="editScope"][value="all"]').checked = true;
+  } else {
+    el('instField').style.display = 'block';
+    el('instLabel').textContent = 'Dividir em quantas parcelas?';
+    el('installments').value = 1;
+    el('editScopeBox').style.display = 'none';
+  }
+
+  updateBillingPreview();
+  updateCalcPreview();
+};
+
+el('entryForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const editId = el('editId').value;
+  const editGroupId = el('editGroupId').value;
+  const baseDesc = el('desc').value.trim();
+  const rawVal = Number(el('value').value);
+  const inputDate = el('date').value;
+  const kind = el('kind').value;
+  const category = el('category').value;
+  const shared = el('shared').value === 'sim';
+  const payment = el('payment').value;
+  const owner = el('owner').value;
+  const activeData = getActiveData();
+
+  if (editId) {
+    const scopeEl = document.querySelector('input[name="editScope"]:checked');
+    const applyAll = el('editScopeBox').style.display !== 'none' && scopeEl && scopeEl.value === 'all';
+    const { billingDate } = computeFirstBillingDate(inputDate, payment, kind);
+    const convertInst = el('instField').style.display !== 'none'
+      ? Math.max(1, Math.min(60, Number(el('installments').value) || 1))
+      : 1;
+
+    if (applyAll && editGroupId) {
+      const siblings = activeData.filter(item => item.groupId === editGroupId).sort((a, b) => a.date.localeCompare(b.date));
+      const totalInst = siblings.length;
+      const perInstVal = computePerInstallmentValue(rawVal, totalInst);
+      const updatedMap = new Map();
+      siblings.forEach((item, idx) => {
+        const nextDate = addMonthsToDate(billingDate, idx);
+        updatedMap.set(item.id, {
+          ...item,
+          desc: `${baseDesc} (${idx + 1}/${totalInst})`,
+          value: perInstVal,
+          date: nextDate,
+          purchaseDate: inputDate,
+          kind,
+          category,
+          shared,
+          payment,
+          owner,
+          profile: currentProfile
+        });
+      });
+      const nextAll = activeData.map(item => updatedMap.has(item.id) ? updatedMap.get(item.id) : item);
+      setActiveData(nextAll);
+      closeForm();
+      render();
+      for (const [, updatedItem] of updatedMap) {
+        await persistItem(updatedItem);
+      }
+    } else if (convertInst > 1) {
+      const perInstVal = computePerInstallmentValue(rawVal, convertInst);
+      const target = activeData.find(item => item.id === editId) || {};
+      const newGroupId = 'grp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const firstItem = {
+        ...target,
+        id: editId,
+        groupId: newGroupId,
+        desc: `${baseDesc} (1/${convertInst})`,
+        value: perInstVal,
+        date: billingDate,
+        purchaseDate: inputDate,
+        kind,
+        category,
+        shared,
+        payment,
+        owner,
+        profile: currentProfile
+      };
+      const extraItems = [];
+      for (let i = 1; i < convertInst; i++) {
+        extraItems.push({
+          id: 'tx_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+          groupId: newGroupId,
+          desc: `${baseDesc} (${i + 1}/${convertInst})`,
+          value: perInstVal,
+          date: addMonthsToDate(billingDate, i),
+          purchaseDate: inputDate,
+          kind,
+          category,
+          shared,
+          payment,
+          owner,
+          paid: Boolean(target.paid) && kind === 'despesa' && !findCardByName(payment),
+          profile: currentProfile
+        });
+      }
+      const nextAll = activeData.map(item => item.id === editId ? firstItem : item).concat(extraItems);
+      setActiveData(nextAll);
+      closeForm();
+      render();
+      await persistItem(firstItem);
+      for (const item of extraItems) {
+        await persistItem(item);
+      }
+    } else {
+      const perInstVal = computePerInstallmentValue(rawVal, 1);
+      const target = activeData.find(item => item.id === editId);
+      const updatedItem = {
+        ...(target || {}),
+        id: editId,
+        desc: baseDesc,
+        value: perInstVal,
+        date: billingDate,
+        purchaseDate: inputDate,
+        kind,
+        category,
+        shared,
+        payment,
+        owner,
+        profile: currentProfile
+      };
+      setActiveData(activeData.map(item => item.id === editId ? updatedItem : item));
+      closeForm();
+      render();
+      await persistItem(updatedItem);
+    }
+    return;
+  }
+
+  const inst = Math.max(1, Math.min(60, Number(el('installments').value) || 1));
+  const perInstVal = computePerInstallmentValue(rawVal, inst);
+  const { billingDate } = computeFirstBillingDate(inputDate, payment, kind);
+  const groupId = inst > 1 ? ('grp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)) : '';
+  const created = [];
+
+  for (let i = 0; i < inst; i++) {
+    const itemDate = addMonthsToDate(billingDate, i);
+    created.push({
+      id: 'tx_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+      groupId,
+      desc: inst > 1 ? `${baseDesc} (${i + 1}/${inst})` : baseDesc,
+      value: perInstVal,
+      date: itemDate,
+      purchaseDate: inputDate,
+      kind,
+      category,
+      shared,
+      payment,
+      owner,
+      paid: kind === 'despesa' && !findCardByName(payment),
+      profile: currentProfile
+    });
+  }
+
+  setActiveData([...activeData, ...created]);
+  closeForm();
+  render();
+  for (const item of created) {
+    await persistItem(item);
+  }
+});
+
+window.removeEntry = async function(id, groupId) {
+  const activeData = getActiveData();
+  const siblings = groupId ? activeData.filter(x => x.groupId === groupId) : [];
+  let deleteAllGroup = false;
+
+  if (siblings.length > 1) {
+    deleteAllGroup = confirm('Este lançamento faz parte de um parcelamento. Deseja excluir TODAS as parcelas?\n\nOK = Todas as parcelas\nCancelar = Apenas esta parcela');
+  } else {
+    if (!confirm('Deseja realmente excluir este lançamento?')) return;
+  }
+
+  const toDelete = deleteAllGroup
+    ? siblings.map(x => x.id)
+    : [id];
+
+  setActiveData(activeData.filter(x => !toDelete.includes(x.id)));
+  render();
+  for (const delId of toDelete) {
+    await removeItemById(delId);
+  }
+};
+
+window.openCardModal = function(idx = -1) {
+  el('cardForm').reset();
+  el('cardIndex').value = idx;
+  if (idx >= 0 && cards[idx]) {
+    el('cardName').value = cards[idx].name;
+    el('cardClose').value = cards[idx].close;
+    el('cardDue').value = cards[idx].due;
+  }
+  el('cardOverlay').classList.add('show');
+};
+
+window.closeCardModal = function() { el('cardOverlay').classList.remove('show'); };
+
+el('cardForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const idx = Number(el('cardIndex').value);
+  const name = el('cardName').value.trim();
+  const closeDay = Math.max(1, Math.min(31, Number(el('cardClose').value)));
+  const dueDay = Math.max(1, Math.min(31, Number(el('cardDue').value)));
+  if (!name) return;
+
+  let oldName = '';
+  if (idx >= 0 && cards[idx]) {
+    oldName = cards[idx].name;
+    cards[idx] = { name, close: closeDay, due: dueDay };
+  } else {
+    cards.push({ name, close: closeDay, due: dueDay });
+  }
+
+  const activeData = getActiveData();
+  const affected = [];
+  const nextData = activeData.map(item => {
+    const match = item.payment && (
+      item.payment.toLowerCase() === name.toLowerCase() ||
+      (oldName && item.payment.toLowerCase() === oldName.toLowerCase())
+    );
+    if (match && item.kind === 'despesa') {
+      const basePurchase = item.purchaseDate || item.date;
+      const { billingDate } = computeFirstBillingDate(basePurchase, name, item.kind);
+      let offset = 0;
+      const mMatch = item.desc.match(/\((\d+)\/(\d+)\)$/);
+      if (mMatch) offset = Number(mMatch[1]) - 1;
+      const updated = { ...item, payment: name, date: addMonthsToDate(billingDate, offset) };
+      affected.push(updated);
+      return updated;
+    }
+    return item;
+  });
+
+  setActiveData(nextData);
+  closeCardModal();
+  saveMeta();
+  for (const item of affected) {
+    await persistItem(item);
+  }
+});
+
+window.deleteCard = function(idx) {
+  if (!confirm('Remover este cartão?')) return;
+  cards.splice(idx, 1);
+  saveMeta();
+};
+
+window.addCategory = function() {
+  const val = el('newCatInput').value.trim();
+  if (!val) return;
+  if (!categories.some(c => c.toLowerCase() === val.toLowerCase())) {
+    categories.push(val);
+    el('newCatInput').value = '';
+    saveMeta();
+  }
+};
+
+window.removeCategory = function(idx) {
+  if (categories.length <= 1) return alert('Mantenha pelo menos uma categoria.');
+  categories.splice(idx, 1);
+  saveMeta();
+};
+
+window.exportBackup = function() {
+  const payload = {
+    version: 'contajunta_firebase_v5',
+    profile: currentProfile,
+    exportedAt: new Date().toISOString(),
+    data: getActiveData(),
+    cards,
+    categories
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `contajunta-${currentProfile.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+window.importBackup = function(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      const importedItems = Array.isArray(parsed) ? parsed : (parsed.data || []);
+      if (!Array.isArray(importedItems)) throw new Error('Formato inválido');
+
+      const merged = [...getActiveData()];
+      const existingIds = new Set(merged.map(x => x.id));
+      const toAdd = [];
+
+      for (const item of importedItems) {
+        if (!item || !item.desc || !item.date) continue;
+        const cleanItem = {
+          id: existingIds.has(item.id) ? ('imp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)) : (item.id || ('imp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6))),
+          groupId: item.groupId || '',
+          desc: String(item.desc),
+          value: Number(item.value) || 0,
+          date: String(item.date).slice(0, 10),
+          purchaseDate: String(item.purchaseDate || item.date).slice(0, 10),
+          kind: item.kind || 'despesa',
+          category: item.category || 'Outros',
+          shared: Boolean(item.shared),
+          payment: item.payment || 'Pix',
+          owner: item.owner || 'Heverton',
+          paid: Boolean(item.paid),
+          profile: currentProfile
+        };
+        merged.push(cleanItem);
+        toAdd.push(cleanItem);
+      }
+
+      if (Array.isArray(parsed.cards) && parsed.cards.length) cards = parsed.cards;
+      if (Array.isArray(parsed.categories) && parsed.categories.length) categories = parsed.categories;
+
+      setActiveData(merged);
+      saveMeta();
+      for (const item of toAdd) {
+        await persistItem(item);
+      }
+      alert(`Backup importado com sucesso (${toAdd.length} itens).`);
+    } catch (err) {
+      alert('Não foi possível importar o arquivo: ' + err.message);
+    } finally {
+      ev.target.value = '';
+    }
+  };
+  reader.readAsText(file);
+};
+
+loadLocalProfileData();
+if (currentProfile === 'Junta') {
+  updateSyncIndicator('Conectando ao Firestore...', 'cloud');
+} else {
+  updateSyncIndicator(`Modo local: ${currentProfile}`, 'local');
+}
+render();
+startJuntaListener();
+</script>
+</body>
+</html>
