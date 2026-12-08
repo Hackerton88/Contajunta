@@ -232,7 +232,7 @@ input,select{width:100%;padding:11px;border:1px solid #dce5df;border-radius:11px
       </div>
       <div class="two">
         <div class="field"><label>Cartão / Pagamento</label><select id="payment" onchange="updateBillingPreview()"></select></div>
-        <div class="field" id="instField"><label>Nº de Parcelas</label><input id="installments" type="number" min="1" max="60" value="1" oninput="updateBillingPreview()"></div>
+        <div class="field" id="instField"><label id="instLabel">Nº de Parcelas</label><input id="installments" type="number" min="1" max="60" value="1" oninput="updateBillingPreview()"></div>
       </div>
       <div id="billingPreview" class="billing-preview" style="display:none"></div>
       <div class="field"><label>Como dividir?</label>
@@ -340,7 +340,6 @@ function loadLocalProfileData() {
   if (raw) {
     localItems = JSON.parse(raw);
   } else {
-    // Migra dados legados apenas se o perfil local ainda estiver vazio
     const legacyRaw = localStorage.getItem('contajunta_pro_v7') || localStorage.getItem('contajunta_pro_v6') || '[]';
     const legacyArr = JSON.parse(legacyRaw);
     localItems = Array.isArray(legacyArr) ? legacyArr : [];
@@ -491,14 +490,16 @@ window.updateBillingPreview = function() {
   const dateStr = el('date').value;
   const payment = el('payment').value;
   const kind = el('kind').value;
+  const inst = Math.max(1, Math.min(60, Number(el('installments').value) || 1));
 
   if (!dateStr) { preview.style.display = 'none'; return; }
 
   const res = computeFirstBillingDate(dateStr, payment, kind);
   if (res.isCard) {
     const mesFatura = new Date(res.billingDate + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    const instInfo = inst > 1 ? ` (${inst}x até ${fmtDate(addMonthsToDate(res.billingDate, inst - 1))})` : '';
     preview.style.display = 'block';
-    preview.innerHTML = `💳 <b>${esc(res.card.name)}</b> (fecha dia ${res.card.close}, vence dia ${res.card.due}):<br>A cobrança cai em <b>${fmtDate(res.billingDate)}</b> (fatura de <b>${mesFatura}</b>).`;
+    preview.innerHTML = `💳 <b>${esc(res.card.name)}</b> (fecha dia ${res.card.close}, vence dia ${res.card.due}):<br>A 1ª cobrança cai em <b>${fmtDate(res.billingDate)}</b> (fatura de <b>${mesFatura}</b>)${instInfo}.`;
   } else {
     preview.style.display = 'none';
   }
@@ -709,11 +710,12 @@ window.openForm = function(kind) {
   el('kind').value = kind || 'despesa';
   el('date').value = new Date().toISOString().slice(0, 10);
   el('installments').value = 1;
+  el('instLabel').textContent = 'Nº de Parcelas';
   el('instField').style.display = 'block';
   el('editScopeBox').style.display = 'none';
   el('shared').value = currentProfile === 'Junta' ? 'sim' : 'nao';
   el('owner').value = currentProfile === 'Jéssica' ? 'Jéssica' : 'Heverton';
-  el('valLabel').textContent = 'Valor total (R$)';
+  el('valLabel').textContent = 'Valor de cada parcela (R$)';
   el('dateLabel').textContent = kind === 'conta' ? 'Data de vencimento' : 'Data da compra / lançamento';
   el('formTitle').textContent = kind === 'conta' ? 'Nova conta a pagar' : 'Novo lançamento';
   updateBillingPreview();
@@ -745,16 +747,19 @@ window.editSingleEntry = function(id) {
   el('shared').value = x.shared ? 'sim' : 'nao';
   el('payment').value = matchedCard ? matchedCard.name : x.payment;
   el('owner').value = x.owner || 'Heverton';
-  el('instField').style.display = 'none';
   el('valLabel').textContent = 'Valor de cada parcela (R$)';
   el('dateLabel').textContent = 'Data da compra original';
   el('formTitle').textContent = 'Editar lançamento';
 
   const siblings = x.groupId ? activeData.filter(item => item.groupId === x.groupId) : [];
   if (siblings.length > 1) {
+    el('instField').style.display = 'none';
     el('editScopeBox').style.display = 'block';
     document.querySelector('input[name="editScope"][value="all"]').checked = true;
   } else {
+    el('instField').style.display = 'block';
+    el('instLabel').textContent = 'Dividir em quantas parcelas?';
+    el('installments').value = 1;
     el('editScopeBox').style.display = 'none';
   }
 
@@ -779,6 +784,9 @@ el('entryForm').addEventListener('submit', async e => {
     const scopeEl = document.querySelector('input[name="editScope"]:checked');
     const applyAll = el('editScopeBox').style.display !== 'none' && scopeEl && scopeEl.value === 'all';
     const { billingDate } = computeFirstBillingDate(inputDate, payment, kind);
+    const convertInst = el('instField').style.display !== 'none'
+      ? Math.max(1, Math.min(60, Number(el('installments').value) || 1))
+      : 1;
 
     if (applyAll && editGroupId) {
       const siblings = activeData.filter(item => item.groupId === editGroupId).sort((a, b) => a.date.localeCompare(b.date));
@@ -806,6 +814,50 @@ el('entryForm').addEventListener('submit', async e => {
       render();
       for (const [, updatedItem] of updatedMap) {
         await persistItem(updatedItem);
+      }
+    } else if (convertInst > 1) {
+      const target = activeData.find(item => item.id === editId) || {};
+      const newGroupId = 'grp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const firstItem = {
+        ...target,
+        id: editId,
+        groupId: newGroupId,
+        desc: `${baseDesc} (1/${convertInst})`,
+        value: val,
+        date: billingDate,
+        purchaseDate: inputDate,
+        kind,
+        category,
+        shared,
+        payment,
+        owner,
+        profile: currentProfile
+      };
+      const extraItems = [];
+      for (let i = 1; i < convertInst; i++) {
+        extraItems.push({
+          id: 'tx_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+          groupId: newGroupId,
+          desc: `${baseDesc} (${i + 1}/${convertInst})`,
+          value: val,
+          date: addMonthsToDate(billingDate, i),
+          purchaseDate: inputDate,
+          kind,
+          category,
+          shared,
+          payment,
+          owner,
+          paid: Boolean(target.paid) && kind === 'despesa' && !findCardByName(payment),
+          profile: currentProfile
+        });
+      }
+      const nextAll = activeData.map(item => item.id === editId ? firstItem : item).concat(extraItems);
+      setActiveData(nextAll);
+      closeForm();
+      render();
+      await persistItem(firstItem);
+      for (const item of extraItems) {
+        await persistItem(item);
       }
     } else {
       const target = activeData.find(item => item.id === editId);
@@ -966,7 +1018,7 @@ window.removeCategory = function(idx) {
 
 window.exportBackup = function() {
   const payload = {
-    version: 'contajunta_firebase_v1',
+    version: 'contajunta_firebase_v2',
     profile: currentProfile,
     exportedAt: new Date().toISOString(),
     data: getActiveData(),
