@@ -55,6 +55,15 @@ nav button.active{color:var(--green2);font-weight:700}
 .sheet{background:#fff;border-radius:22px 22px 0 0;width:min(100%,600px);padding:20px 18px calc(22px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
 .sheet h2{margin:0 0 14px;font-size:18px}
 .field{margin:10px 0}.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600}
+.label-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}
+.label-row label{margin:0}
+.calc-toggle{border:1px solid #cfe0d5;background:#eef6f0;color:var(--green);border-radius:8px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer}
+.calc-box{background:#f5f9f6;border:1px solid #d5e4da;border-radius:12px;padding:10px;margin:8px 0 12px}
+.calc-ops{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.calc-op-btn{padding:8px;border:1px solid #cbd9d0;background:#fff;color:var(--ink);border-radius:9px;font-weight:700;font-size:13px;cursor:pointer}
+.calc-op-btn.active{background:var(--green2);color:#fff;border-color:var(--green2)}
+.calc-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:8px;border-top:1px dashed #cbd9d0;font-size:12.5px}
+.calc-apply{border:0;background:var(--green);color:#fff;border-radius:8px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer}
 input,select{width:100%;padding:11px;border:1px solid #dce5df;border-radius:11px;background:#fff;font:inherit;color:var(--ink)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .btn{width:100%;padding:13px;border:0;border-radius:12px;background:var(--green2);color:#fff;font-weight:700;font-size:15px;margin-top:8px;cursor:pointer}
@@ -217,8 +226,35 @@ input,select{width:100%;padding:11px;border:1px solid #dce5df;border-radius:11px
       <input type="hidden" id="editGroupId">
       <div class="field"><label>Descrição</label><input id="desc" required placeholder="Ex.: Medicamento, Mercado..."></div>
       <div class="two">
-        <div class="field"><label id="valLabel">Valor total (R$)</label><input id="value" required type="number" min="0.01" step="0.01" placeholder="0,00"></div>
+        <div class="field">
+          <div class="label-row">
+            <label id="valLabel">Valor (R$)</label>
+            <button type="button" class="calc-toggle" onclick="toggleCalcBox()">🧮 Calculadora</button>
+          </div>
+          <input id="value" required type="number" min="0.01" step="0.01" placeholder="0,00" oninput="updateBillingPreview();updateCalcPreview()">
+        </div>
         <div class="field"><label id="dateLabel">Data da compra</label><input id="date" type="date" required onchange="updateBillingPreview()"></div>
+      </div>
+
+      <div id="calcBox" class="calc-box" style="display:none">
+        <div style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:6px">Calcular valor (total ↔ parcela)</div>
+        <input id="calcFactor" type="number" min="0.01" step="0.01" placeholder="Ex.: 3 (parcelas ou partes)" oninput="updateCalcPreview()">
+        <div class="calc-ops">
+          <button type="button" id="opDivBtn" class="calc-op-btn active" onclick="setCalcOp('div')">÷ Dividir</button>
+          <button type="button" id="opMulBtn" class="calc-op-btn" onclick="setCalcOp('mul')">× Multiplicar</button>
+        </div>
+        <div class="calc-foot">
+          <span>Resultado: <b id="calcResultText">R$ 0,00</b></span>
+          <button type="button" class="calc-apply" onclick="applyCalcResult()">Usar no valor</button>
+        </div>
+      </div>
+
+      <div class="field" id="valueModeField">
+        <label>Como o valor digitado deve ser aplicado?</label>
+        <select id="valueMode" onchange="updateBillingPreview()">
+          <option value="per_installment">Valor de cada parcela (não divide)</option>
+          <option value="total_divide">Valor total da compra (divide pelo nº de parcelas)</option>
+        </select>
       </div>
       <div class="two">
         <div class="field"><label>Tipo</label>
@@ -425,11 +461,54 @@ window.changeProfile = function() {
 };
 
 let selectedMonth = new Date().toISOString().slice(0, 7);
+let calcOp = 'div';
 
 const money = n => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const el = id => document.getElementById(id);
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDate = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('pt-BR') : '';
+
+window.toggleCalcBox = function() {
+  const box = el('calcBox');
+  const willShow = box.style.display === 'none';
+  box.style.display = willShow ? 'block' : 'none';
+  if (willShow) {
+    const instVal = Number(el('installments').value);
+    if (!el('calcFactor').value && instVal > 1) {
+      el('calcFactor').value = instVal;
+    }
+    updateCalcPreview();
+  }
+};
+
+window.setCalcOp = function(op) {
+  calcOp = op;
+  el('opDivBtn').classList.toggle('active', op === 'div');
+  el('opMulBtn').classList.toggle('active', op === 'mul');
+  updateCalcPreview();
+};
+
+function computeCalcValue() {
+  const base = Number(el('value').value) || 0;
+  const factor = Number(el('calcFactor').value) || 0;
+  if (!base || !factor) return 0;
+  const raw = calcOp === 'div' ? (base / factor) : (base * factor);
+  return Math.round(raw * 100) / 100;
+}
+
+window.updateCalcPreview = function() {
+  const res = computeCalcValue();
+  el('calcResultText').textContent = money(res);
+};
+
+window.applyCalcResult = function() {
+  const res = computeCalcValue();
+  if (res > 0) {
+    el('value').value = res.toFixed(2);
+    updateBillingPreview();
+    updateCalcPreview();
+  }
+};
 
 function saveMeta() {
   localStorage.setItem(KEY_CARDS, JSON.stringify(cards));
@@ -485,21 +564,64 @@ function addMonthsToDate(baseBillingDate, monthsToAdd) {
   return `${tYear}-${String(tMonth).padStart(2, '0')}-${String(validDay).padStart(2, '0')}`;
 }
 
+function getEffectiveCountForPreview() {
+  const editId = el('editId').value;
+  const editGroupId = el('editGroupId').value;
+  const activeData = getActiveData();
+  const inputInst = Math.max(1, Math.min(60, Number(el('installments').value) || 1));
+
+  if (editId && editGroupId) {
+    const siblings = activeData.filter(item => item.groupId === editGroupId);
+    if (siblings.length > 1) {
+      const scopeEl = document.querySelector('input[name="editScope"]:checked');
+      if (!scopeEl || scopeEl.value === 'all') {
+        return siblings.length;
+      }
+      return 1;
+    }
+  }
+  return inputInst;
+}
+
+function computePerInstallmentValue(rawVal, count) {
+  const nVal = Number(rawVal) || 0;
+  const mode = el('valueMode').value;
+  if (mode === 'total_divide' && count > 1) {
+    return Math.round((nVal / count) * 100) / 100;
+  }
+  return Math.round(nVal * 100) / 100;
+}
+
 window.updateBillingPreview = function() {
   const preview = el('billingPreview');
   const dateStr = el('date').value;
   const payment = el('payment').value;
   const kind = el('kind').value;
-  const inst = Math.max(1, Math.min(60, Number(el('installments').value) || 1));
+  const rawVal = Number(el('value').value) || 0;
+  const count = getEffectiveCountForPreview();
+  const perInst = computePerInstallmentValue(rawVal, count);
 
-  if (!dateStr) { preview.style.display = 'none'; return; }
+  const lines = [];
+  if (rawVal > 0) {
+    if (count > 1) {
+      lines.push(`💰 Cada uma das <b>${count} parcelas</b> ficará em <b>${money(perInst)}</b> (total de <b>${money(perInst * count)}</b>).`);
+    } else {
+      lines.push(`💰 Valor do lançamento: <b>${money(perInst)}</b>.`);
+    }
+  }
 
-  const res = computeFirstBillingDate(dateStr, payment, kind);
-  if (res.isCard) {
-    const mesFatura = new Date(res.billingDate + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-    const instInfo = inst > 1 ? ` (${inst}x até ${fmtDate(addMonthsToDate(res.billingDate, inst - 1))})` : '';
+  if (dateStr) {
+    const res = computeFirstBillingDate(dateStr, payment, kind);
+    if (res.isCard) {
+      const mesFatura = new Date(res.billingDate + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+      const instInfo = count > 1 ? ` (${count}x até ${fmtDate(addMonthsToDate(res.billingDate, count - 1))})` : '';
+      lines.push(`💳 <b>${esc(res.card.name)}</b> (fecha dia ${res.card.close}, vence dia ${res.card.due}): 1ª cobrança em <b>${fmtDate(res.billingDate)}</b> (fatura de <b>${mesFatura}</b>)${instInfo}.`);
+    }
+  }
+
+  if (lines.length) {
     preview.style.display = 'block';
-    preview.innerHTML = `💳 <b>${esc(res.card.name)}</b> (fecha dia ${res.card.close}, vence dia ${res.card.due}):<br>A 1ª cobrança cai em <b>${fmtDate(res.billingDate)}</b> (fatura de <b>${mesFatura}</b>)${instInfo}.`;
+    preview.innerHTML = lines.join('<br>');
   } else {
     preview.style.display = 'none';
   }
@@ -710,15 +832,20 @@ window.openForm = function(kind) {
   el('kind').value = kind || 'despesa';
   el('date').value = new Date().toISOString().slice(0, 10);
   el('installments').value = 1;
+  el('valueMode').value = 'per_installment';
+  el('calcBox').style.display = 'none';
+  el('calcFactor').value = '';
+  setCalcOp('div');
   el('instLabel').textContent = 'Nº de Parcelas';
   el('instField').style.display = 'block';
   el('editScopeBox').style.display = 'none';
   el('shared').value = currentProfile === 'Junta' ? 'sim' : 'nao';
   el('owner').value = currentProfile === 'Jéssica' ? 'Jéssica' : 'Heverton';
-  el('valLabel').textContent = 'Valor de cada parcela (R$)';
+  el('valLabel').textContent = 'Valor (R$)';
   el('dateLabel').textContent = kind === 'conta' ? 'Data de vencimento' : 'Data da compra / lançamento';
   el('formTitle').textContent = kind === 'conta' ? 'Nova conta a pagar' : 'Novo lançamento';
   updateBillingPreview();
+  updateCalcPreview();
   el('overlay').classList.add('show');
 };
 
@@ -735,6 +862,7 @@ window.editSingleEntry = function(id) {
   el('value').value = x.value;
   el('date').value = x.purchaseDate || x.date;
   el('kind').value = x.kind;
+  el('valueMode').value = 'per_installment';
 
   if (!categories.includes(x.category)) categories.push(x.category);
   const matchedCard = findCardByName(x.payment);
@@ -747,7 +875,7 @@ window.editSingleEntry = function(id) {
   el('shared').value = x.shared ? 'sim' : 'nao';
   el('payment').value = matchedCard ? matchedCard.name : x.payment;
   el('owner').value = x.owner || 'Heverton';
-  el('valLabel').textContent = 'Valor de cada parcela (R$)';
+  el('valLabel').textContent = 'Valor (R$)';
   el('dateLabel').textContent = 'Data da compra original';
   el('formTitle').textContent = 'Editar lançamento';
 
@@ -764,6 +892,7 @@ window.editSingleEntry = function(id) {
   }
 
   updateBillingPreview();
+  updateCalcPreview();
 };
 
 el('entryForm').addEventListener('submit', async e => {
@@ -771,7 +900,7 @@ el('entryForm').addEventListener('submit', async e => {
   const editId = el('editId').value;
   const editGroupId = el('editGroupId').value;
   const baseDesc = el('desc').value.trim();
-  const val = Number(el('value').value);
+  const rawVal = Number(el('value').value);
   const inputDate = el('date').value;
   const kind = el('kind').value;
   const category = el('category').value;
@@ -791,13 +920,14 @@ el('entryForm').addEventListener('submit', async e => {
     if (applyAll && editGroupId) {
       const siblings = activeData.filter(item => item.groupId === editGroupId).sort((a, b) => a.date.localeCompare(b.date));
       const totalInst = siblings.length;
+      const perInstVal = computePerInstallmentValue(rawVal, totalInst);
       const updatedMap = new Map();
       siblings.forEach((item, idx) => {
         const nextDate = addMonthsToDate(billingDate, idx);
         updatedMap.set(item.id, {
           ...item,
           desc: `${baseDesc} (${idx + 1}/${totalInst})`,
-          value: val,
+          value: perInstVal,
           date: nextDate,
           purchaseDate: inputDate,
           kind,
@@ -816,6 +946,7 @@ el('entryForm').addEventListener('submit', async e => {
         await persistItem(updatedItem);
       }
     } else if (convertInst > 1) {
+      const perInstVal = computePerInstallmentValue(rawVal, convertInst);
       const target = activeData.find(item => item.id === editId) || {};
       const newGroupId = 'grp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
       const firstItem = {
@@ -823,7 +954,7 @@ el('entryForm').addEventListener('submit', async e => {
         id: editId,
         groupId: newGroupId,
         desc: `${baseDesc} (1/${convertInst})`,
-        value: val,
+        value: perInstVal,
         date: billingDate,
         purchaseDate: inputDate,
         kind,
@@ -839,7 +970,7 @@ el('entryForm').addEventListener('submit', async e => {
           id: 'tx_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
           groupId: newGroupId,
           desc: `${baseDesc} (${i + 1}/${convertInst})`,
-          value: val,
+          value: perInstVal,
           date: addMonthsToDate(billingDate, i),
           purchaseDate: inputDate,
           kind,
@@ -860,12 +991,13 @@ el('entryForm').addEventListener('submit', async e => {
         await persistItem(item);
       }
     } else {
+      const perInstVal = computePerInstallmentValue(rawVal, 1);
       const target = activeData.find(item => item.id === editId);
       const updatedItem = {
         ...(target || {}),
         id: editId,
         desc: baseDesc,
-        value: val,
+        value: perInstVal,
         date: billingDate,
         purchaseDate: inputDate,
         kind,
@@ -884,6 +1016,7 @@ el('entryForm').addEventListener('submit', async e => {
   }
 
   const inst = Math.max(1, Math.min(60, Number(el('installments').value) || 1));
+  const perInstVal = computePerInstallmentValue(rawVal, inst);
   const { billingDate } = computeFirstBillingDate(inputDate, payment, kind);
   const groupId = inst > 1 ? ('grp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)) : '';
   const created = [];
@@ -894,7 +1027,7 @@ el('entryForm').addEventListener('submit', async e => {
       id: 'tx_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
       groupId,
       desc: inst > 1 ? `${baseDesc} (${i + 1}/${inst})` : baseDesc,
-      value: val,
+      value: perInstVal,
       date: itemDate,
       purchaseDate: inputDate,
       kind,
@@ -1018,7 +1151,7 @@ window.removeCategory = function(idx) {
 
 window.exportBackup = function() {
   const payload = {
-    version: 'contajunta_firebase_v2',
+    version: 'contajunta_firebase_v4',
     profile: currentProfile,
     exportedAt: new Date().toISOString(),
     data: getActiveData(),
